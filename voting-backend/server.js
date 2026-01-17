@@ -29,6 +29,7 @@ db.sequelize.sync({ alter: true }).then(() => {
     console.log('Database synced');
     app.listen(PORT, () => {
         console.log(`Server is running on port ${PORT}`);
+        console.log(`[System] Backend initialized successfully.`);
     });
 }).catch(err => {
     console.error('Failed to sync database:', err);

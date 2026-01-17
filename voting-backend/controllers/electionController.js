@@ -28,6 +28,7 @@ const generateMerkleRoot = async (election_id) => {
 
         if (commitments.length > 0) {
             const merkleService = new MerkleTreeService(commitments);
+            await merkleService.build();
             root = merkleService.getRoot();
         } else {
             root = '0x0000000000000000000000000000000000000000000000000000000000000000';
@@ -244,6 +245,7 @@ exports.getMerkleWitness = async (req, res) => {
 
         const commitments = tokens.map(t => t.commitment).filter(c => c);
         const merkleService = new MerkleTreeService(commitments);
+        await merkleService.build();
 
         const proof = merkleService.getProof(commitment);
 
@@ -256,7 +258,9 @@ exports.getMerkleWitness = async (req, res) => {
 exports.getElection = async (req, res) => {
     try {
         const { election_id } = req.params;
-        const election = await Election.findByPk(election_id);
+        const election = await Election.findByPk(election_id, {
+            include: [{ model: ElectionCrypto }]
+        });
         if (!election) return res.status(404).json({ message: 'Election not found' });
         res.json(election);
     } catch (error) {
@@ -368,5 +372,16 @@ exports.getElectionCommitments = async (req, res) => {
     } catch (error) {
         console.error("Error fetching election commitments:", error);
         res.status(500).json({ success: false, message: error.message });
+    }
+};
+exports.getCandidatesByElection = async (req, res) => {
+    try {
+        const { election_id } = req.params;
+        const candidates = await Candidate.findAll({
+            where: { election_id }
+        });
+        res.json(candidates);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
     }
 };

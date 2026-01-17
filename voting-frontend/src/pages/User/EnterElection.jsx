@@ -24,23 +24,37 @@ export default function EnterElection() {
   // We use the exact same library and logic as backend to ensure matching roots
   // Backend: utils/merkleTree.js -> new MerkleTree(leaves, SHA256)
 
-  const buildMerkleRoot = (commitments) => {
+  const buildMerkleRoot = async (commitments) => {
     if (!commitments.length) {
       throw new Error("No commitments received");
     }
 
-    // Backend sorts the commitments before creating the tree
-    // controllers/electionController.js: .sort()
+    const { buildPoseidon } = await import("circomlibjs");
+    const poseidon = await buildPoseidon();
+
+    // 1. Prepare Leaves (BigInts)
+    // Backend sorts: .sort() of strings usually
+    // We must match backend sort exactly.
     const ordered = [...commitments].sort();
 
-    // Map to SHA256 WordArrays (CryptoJS default) just like backend
-    const leaves = ordered.map(c => SHA256(c));
+    let currentLevel = ordered.map(c => BigInt(c));
 
-    // Construct Tree
-    const tree = new MerkleTree(leaves, SHA256);
+    // 2. Build Tree
+    while (currentLevel.length > 1) {
+      const nextLevel = [];
+      for (let i = 0; i < currentLevel.length; i += 2) {
+        const left = currentLevel[i];
+        const right = (i + 1 < currentLevel.length) ? currentLevel[i + 1] : BigInt(0); // Pad 0
 
-    // Get Hex Root (prefixed 0x)
-    return tree.getHexRoot();
+        const hash = poseidon([left, right]);
+        nextLevel.push(BigInt(poseidon.F.toString(hash)));
+      }
+      currentLevel = nextLevel;
+    }
+
+    // Root as Hex String (0x prefix)
+    const rootBig = currentLevel.length > 0 ? currentLevel[0] : BigInt(0);
+    return "0x" + rootBig.toString(16);
   };
 
   /* -------------------- API -------------------- */
@@ -79,7 +93,7 @@ export default function EnterElection() {
         await fetchElectionData(electionIdInput);
 
       // 2️⃣ Build client Merkle root
-      const clientRoot = buildMerkleRoot(commitments);
+      const clientRoot = await buildMerkleRoot(commitments);
 
       console.log("[Flow] Client Merkle Root:", clientRoot);
 

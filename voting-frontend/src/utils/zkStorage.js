@@ -62,15 +62,19 @@ export async function getSecrets(election_id, encryptionKey, walletAddress) {
     const storageKey = `${cleanElectionId}_${walletAddress}`;
 
     const record = await db.get(STORE_NAME, storageKey);
-    if (!record) return null;
+    if (!record) {
+        console.warn(`[zkStorage] No secrets found for key: ${storageKey}`);
+        return null;
+    }
 
     try {
         const zkSecret = decryptData(record.zk_secret, encryptionKey);
         const salt = decryptData(record.salt, encryptionKey);
 
+        console.log(`[zkStorage] Secrets decrypted successfully for ${cleanElectionId}`);
         return { zkSecret, salt };
     } catch (err) {
-        console.error("Error decrypting secrets:", err);
+        console.error(`[zkStorage] Error decrypting secrets for ${cleanElectionId}:`, err);
         return null;
     }
 }

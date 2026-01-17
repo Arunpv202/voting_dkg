@@ -62,9 +62,10 @@ export default function RegisterElection() {
       const zkSecret = CryptoJS.lib.WordArray.random(32).toString();
       const salt = CryptoJS.lib.WordArray.random(32).toString();
 
-      // 3. Compute Commitment
-      const commitment = CryptoJS.SHA256(zkSecret + formData.election_id + salt).toString();
-      console.log("Generated Commitment:", commitment);
+      // 3. Compute Commitment (Poseidon)
+      const { generateCommitment } = await import("../../utils/cryptoVoting");
+      const commitment = await generateCommitment(formData.election_id, zkSecret, salt);
+      console.log("Generated Commitment (Poseidon):", commitment);
 
       // 4. Sign Message to derive encryption key
       const message = "ZK-VOTING::" + formData.election_id;
@@ -81,7 +82,7 @@ export default function RegisterElection() {
         body: JSON.stringify({
           election_id: formData.election_id, // Match backend expectation "election_id" (we updated backend to use this)
           token: formData.token,
-          commitment: "0x" + commitment, // Usually commitments are hex strings, 0x prefix is good practice
+          commitment: commitment, // Send raw decimal string (ZK circuit expects this)
           wallet_address: localStorage.getItem("wallet")
         }),
       });

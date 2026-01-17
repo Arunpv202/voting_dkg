@@ -52,7 +52,7 @@ function App() {
         <Route path="/user/existing-elections" element={<ExistingElections />} />
         <Route path="/user/enter-election" element={<EnterElection />} />
         <Route path="/user/face-verification" element={<FaceVerification />} />
-        <Route path="/user/vote" element={<VotePage />} />
+        <Route path="/user/vote/:election_id" element={<VotePage />} />
         <Route path="/user/participated" element={<ParticipatedElections />} />
       </Routes>
     </BrowserRouter>

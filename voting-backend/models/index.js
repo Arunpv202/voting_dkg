@@ -17,8 +17,12 @@ db.Candidate = require('./candidate')(sequelize, Sequelize);
 db.Wallet = require('./wallet')(sequelize, Sequelize);
 db.ElectionCrypto = require('./electionCrypto')(sequelize, Sequelize);
 db.EncryptedShare = require('./encryptedShare')(sequelize, Sequelize);
+db.EncryptedVote = require('./encryptedVote')(sequelize, Sequelize);
 db.Election.hasMany(db.Wallet, { foreignKey: 'election_id', sourceKey: 'election_id' });
 db.Wallet.belongsTo(db.Election, { foreignKey: 'election_id', targetKey: 'election_id' });
+
+db.EncryptedVote.belongsTo(db.Election, { foreignKey: 'election_id', targetKey: 'election_id' });
+db.Election.hasMany(db.EncryptedVote, { foreignKey: 'election_id', sourceKey: 'election_id' });
 
 db.Election.hasOne(db.ElectionCrypto, { foreignKey: 'election_id', sourceKey: 'election_id' });
 db.ElectionCrypto.belongsTo(db.Election, { foreignKey: 'election_id', targetKey: 'election_id' });

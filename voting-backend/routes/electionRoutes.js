@@ -14,7 +14,11 @@ router.get('/:election_id/merkle-root', electionController.getMerkleRoot);
 // For now, let's put it here if the prefix matches or create a new route file.
 router.get('/:election_id/commitments', electionController.getElectionCommitments);
 router.get('/:election_id', electionController.getElection);
-// Let's create a separate merkle route or just keep it simple.
+router.get('/:election_id/candidates', electionController.getCandidatesByElection);
+
+// Vote Route
+const voteController = require('../controllers/voteController');
+router.post('/:election_id/vote', voteController.castVote);
 
 
 router.get('/wallet/:wallet_address', electionController.getElectionsByWallet);
