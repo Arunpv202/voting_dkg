@@ -71,7 +71,7 @@ export default function RegisterElection() {
       const signature = await signer.signMessage(message);
 
       // 5. Store Secrets Encrypted
-      await storeSecrets(formData.election_id, { zkSecret, salt }, signature);
+      await storeSecrets(formData.election_id, { zkSecret, salt }, signature, walletAddress);
       console.log("Secrets stored securely.");
 
       // 6. Send to Backend

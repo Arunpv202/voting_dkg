@@ -10,13 +10,15 @@ const useAuthStore = create(
             authorityId: null,
             role: null,
             electionId: null,
+            merkleRoot: null,
 
             setWalletAddress: (address) => set({ walletAddress: address }),
             setAuthorityId: (id) => set({ authorityId: id }),
             setRole: (role) => set({ role }),
             setElectionId: (id) => set({ electionId: id }),
+            setMerkleRoot: (root) => set({ merkleRoot: root }),
 
-            clearAuth: () => set({ walletAddress: null, authorityId: null, role: null, electionId: null }),
+            clearAuth: () => set({ walletAddress: null, authorityId: null, role: null, electionId: null, merkleRoot: null }),
         }),
         {
             name: 'auth-storage', // unique name

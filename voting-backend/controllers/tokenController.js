@@ -32,27 +32,7 @@ exports.generateTokenForUser = async (req, res) => {
     }
 };
 
-exports.generateTokens = async (req, res) => {
-    // Keep bulk gen for backward compat or testing if needed, but mapped to new schema
-    try {
-        const { election_id, count } = req.body;
-        const tokens = [];
 
-        for (let i = 0; i < count; i++) {
-            const tokenString = crypto.randomBytes(16).toString('hex');
-            tokens.push({
-                token: tokenString,
-                election_id,
-                status: 'unused'
-            });
-        }
-
-        await RegistrationToken.bulkCreate(tokens);
-        res.status(201).json({ message: `${count} tokens generated`, tokens });
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-};
 
 exports.registerVoter = async (req, res) => {
     try {

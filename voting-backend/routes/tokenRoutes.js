@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const tokenController = require('../controllers/tokenController');
 
-router.post('/generate', tokenController.generateTokens);
+
 router.post('/register-user', tokenController.generateTokenForUser); // Admin generates for user
 // "Register Voter" is API #4 POST /api/register. 
 // This doesn't fit neatly into /api/tokens/register if the prefix is /api/tokens

@@ -1,29 +1,125 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { MerkleTree } from "merkletreejs";
 import { motion } from "framer-motion";
-import { 
-  ArrowLeft, 
-  ShieldCheck, 
-  UserSquare2, 
-  ScanFace, 
+import SHA256 from "crypto-js/sha256";
+import {
+  ArrowLeft,
+  ShieldCheck,
+  UserSquare2,
+  ScanFace,
   ArrowRight,
   Info
 } from "lucide-react";
+import useAuthStore from "../../store/useAuthStore";
 
 export default function EnterElection() {
   const navigate = useNavigate();
+  const [electionIdInput, setElectionIdInput] = useState("");
+
+  const setElectionId = useAuthStore(state => state.setElectionId);
+  const setMerkleRoot = useAuthStore(state => state.setMerkleRoot);
+
+  /* -------------------- MERKLE HELPERS -------------------- */
+  // We use the exact same library and logic as backend to ensure matching roots
+  // Backend: utils/merkleTree.js -> new MerkleTree(leaves, SHA256)
+
+  const buildMerkleRoot = (commitments) => {
+    if (!commitments.length) {
+      throw new Error("No commitments received");
+    }
+
+    // Backend sorts the commitments before creating the tree
+    // controllers/electionController.js: .sort()
+    const ordered = [...commitments].sort();
+
+    // Map to SHA256 WordArrays (CryptoJS default) just like backend
+    const leaves = ordered.map(c => SHA256(c));
+
+    // Construct Tree
+    const tree = new MerkleTree(leaves, SHA256);
+
+    // Get Hex Root (prefixed 0x)
+    return tree.getHexRoot();
+  };
+
+  /* -------------------- API -------------------- */
+
+  const fetchElectionData = async (electionId) => {
+    console.log("[Client] Fetching election data:", electionId);
+
+    const res = await fetch(`http://localhost:4000/api/elections/${electionId}/commitments`);
+    const data = await res.json();
+
+    if (!data.success) {
+      console.error("[Client] Backend error:", data);
+      throw new Error("Election fetch failed");
+    }
+
+    console.log("[Client] Backend Merkle Root:", data.merkle_root);
+    console.log("[Client] Commitments count:", data.commitments.length);
+
+    return data;
+  };
+
+  /* -------------------- MAIN FLOW -------------------- */
+
+  const handleProceed = async () => {
+    try {
+      if (!electionIdInput.trim()) {
+        alert("Election ID required");
+        return;
+      }
+
+      console.log("========== ENTER ELECTION ==========");
+      console.log("[Flow] Election ID:", electionIdInput);
+
+      // 1️⃣ Fetch election data
+      const { commitments, merkle_root: backendRoot } =
+        await fetchElectionData(electionIdInput);
+
+      // 2️⃣ Build client Merkle root
+      const clientRoot = buildMerkleRoot(commitments);
+
+      console.log("[Flow] Client Merkle Root:", clientRoot);
+
+      // 3️⃣ Consistency check 🔥
+      if (clientRoot !== backendRoot) {
+        console.error("[SECURITY] Merkle root mismatch!");
+        alert("Election data verification failed.");
+        return;
+      }
+
+      console.log("[Flow] Merkle root verified");
+
+      // 4️⃣ Store verified data
+      setElectionId(electionIdInput);
+      setMerkleRoot(clientRoot);
+
+      console.log("[Flow] Stored electionId & merkleRoot");
+      console.log("===================================");
+
+      // 5️⃣ Proceed
+      navigate("/user/face-verification");
+
+    } catch (err) {
+      console.error("[Flow] Enter election failed:", err);
+      alert("Failed to verify election. Check console.");
+    }
+  };
+
+  /* -------------------- UI (UNCHANGED) -------------------- */
 
   return (
     <div className="min-h-screen bg-[#020617] text-white flex items-center justify-center p-6 relative overflow-hidden font-sans">
-      {/* Background Security Pulse */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-indigo-500/10 rounded-full blur-[120px] animate-pulse" />
-      
-      <motion.div 
+
+      <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         className="w-full max-w-md relative z-10"
       >
-        {/* Back Navigation */}
-        <button 
+        <button
           onClick={() => navigate("/user/existing-elections")}
           className="flex items-center gap-2 text-gray-500 hover:text-white mb-8 transition-all group"
         >
@@ -32,41 +128,41 @@ export default function EnterElection() {
         </button>
 
         <div className="bg-slate-900/40 backdrop-blur-2xl border border-white/10 p-8 md:p-10 rounded-[2.5rem] shadow-2xl overflow-hidden relative">
-          {/* Top Decorative Scanning Line */}
           <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-indigo-500 to-transparent opacity-50" />
 
-          {/* Header */}
           <div className="text-center mb-10">
             <div className="inline-flex p-4 bg-indigo-500/10 rounded-2xl text-indigo-400 mb-6 border border-indigo-500/20 shadow-[0_0_20px_rgba(79,70,229,0.1)]">
               <ShieldCheck size={32} />
             </div>
-            <h2 className="text-3xl font-black tracking-tight mb-3">Voter Clearance</h2>
+            <h2 className="text-3xl font-black tracking-tight mb-3">
+              Voter Clearance
+            </h2>
             <p className="text-gray-400 text-sm leading-relaxed px-2">
-              Please enter your unique Voter ID to initiate the biometric verification sequence.
+              Please enter the Election ID to initiate the biometric verification sequence.
             </p>
           </div>
 
-          {/* Input Field */}
           <div className="space-y-6">
             <div className="group">
               <label className="block text-[10px] font-bold uppercase tracking-[0.2em] text-gray-500 mb-2 ml-1">
-                Official Voter ID
+                Election ID
               </label>
               <div className="relative">
-                <UserSquare2 
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600 group-focus-within:text-indigo-400 transition-colors" 
-                  size={20} 
+                <UserSquare2
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600 group-focus-within:text-indigo-400 transition-colors"
+                  size={20}
                 />
-                <input 
-                  type="text" 
-                  placeholder="Enter your registered ID"
+                <input
+                  type="text"
+                  value={electionIdInput}
+                  onChange={(e) => setElectionIdInput(e.target.value)}
+                  placeholder="Enter Election ID"
                   className="w-full bg-black/40 border border-white/10 rounded-xl py-4 pl-12 pr-4 outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/20 transition-all placeholder:text-gray-700 font-bold tracking-wider"
                 />
               </div>
             </div>
           </div>
 
-          {/* Info Badge */}
           <div className="mt-6 flex gap-3 p-4 bg-indigo-500/5 border border-indigo-500/10 rounded-2xl items-center">
             <Info size={18} className="text-indigo-400 shrink-0" />
             <p className="text-[11px] text-gray-400 leading-snug">
@@ -74,9 +170,8 @@ export default function EnterElection() {
             </p>
           </div>
 
-          {/* Action Button */}
           <button
-            onClick={() => navigate("/user/face-verification")}
+            onClick={handleProceed}
             className="w-full mt-10 py-4 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-2xl shadow-lg shadow-indigo-600/20 transition-all active:scale-[0.98] flex items-center justify-center gap-3 group"
           >
             <ScanFace size={20} />
@@ -85,11 +180,12 @@ export default function EnterElection() {
           </button>
         </div>
 
-        {/* Security Footer */}
         <div className="mt-8 flex justify-center items-center gap-2 text-gray-600">
-           <div className="h-px w-8 bg-white/5" />
-           <p className="text-[10px] uppercase tracking-[0.3em] font-bold">Protocol: Secure-Entry-v2</p>
-           <div className="h-px w-8 bg-white/5" />
+          <div className="h-px w-8 bg-white/5" />
+          <p className="text-[10px] uppercase tracking-[0.3em] font-bold">
+            Protocol: Secure-Entry-v2
+          </p>
+          <div className="h-px w-8 bg-white/5" />
         </div>
       </motion.div>
     </div>

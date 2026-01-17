@@ -22,7 +22,8 @@ const generateMerkleRoot = async (election_id) => {
             }
         });
 
-        const commitments = tokens.map(t => t.commitment).filter(c => c);
+        const commitments = tokens.map(t => t.commitment).filter(c => c).sort();
+        console.log(`Debug: Commitments used for Merkle Root:`, commitments);
         let root = null;
 
         if (commitments.length > 0) {
@@ -120,8 +121,16 @@ exports.setupElection = async (req, res) => {
                     });
 
                     if (existingWallet) {
-                        // If Admin (ID 1), skip and warn
-                        if (existingWallet.role === 'admin') {
+                        // Check if wallet exists with admin role
+                        const existingAdminWallet = await Wallet.findOne({
+                            where: {
+                                wallet_address: auth.wallet_address,
+                                election_id,
+                                role: 'admin' // Explicitly check for admin role
+                            }
+                        });
+
+                        if (existingAdminWallet) {
                             console.warn(`[Constraint Violation] Wallet ${auth.wallet_address} is Admin. Cannot be Authority.`);
                             continue;
                         }
@@ -177,11 +186,10 @@ exports.completeSetup = async (req, res) => {
         election.status = 'registration';
         await election.save();
 
-        // Start 2-minute timer for Merkle Root generation
-        const ONE_MINUTE = 1 * 60 * 1000;
-        setTimeout(() => generateMerkleRoot(election_id), ONE_MINUTE);
+        // Start Merkle Root generation immediately
+        await generateMerkleRoot(election_id);
 
-        res.json({ message: 'Registration started. Merkle Root will be generated in 1 minute.' });
+        res.json({ message: 'Registration started and Merkle Root generated.' });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -253,5 +261,112 @@ exports.getElection = async (req, res) => {
         res.json(election);
     } catch (error) {
         res.status(500).json({ message: error.message });
+    }
+};
+
+exports.getElectionsByWallet = async (req, res) => {
+    try {
+        const { wallet_address } = req.params;
+
+        // Fetch elections where user is ADMIN
+        const wallets = await Wallet.findAll({
+            where: { wallet_address, role: 'admin' },
+            include: [{
+                model: Election
+            }]
+        });
+
+        if (!wallets || wallets.length === 0) {
+            return res.json([]);
+        }
+
+        const elections = wallets.map(w => w.Election).filter(e => e);
+        res.json(elections);
+    } catch (error) {
+        console.error("Error fetching admin elections:", error);
+        res.status(500).json({ message: error.message });
+    }
+};
+
+exports.getParticipatingElections = async (req, res) => {
+    try {
+        const { walletAddress } = req.params;
+
+        // Fetch elections where the user has 'authority' or 'voter' role from WALLET table
+        const walletRoles = await Wallet.findAll({
+            where: {
+                wallet_address: walletAddress,
+                role: ['authority', 'voter']
+            },
+            include: [{ model: Election }]
+        });
+
+        if (!walletRoles || walletRoles.length === 0) {
+            return res.status(404).json({ message: 'No participating elections found.' });
+        }
+
+        const electionsMap = new Map();
+
+        walletRoles.forEach(w => {
+            if (w.Election) {
+                const e = w.Election.toJSON();
+                // If duplicates exist (e.g., theoretically both roles?), prioritize 'authority'
+                if (electionsMap.has(e.election_id)) {
+                    const existing = electionsMap.get(e.election_id);
+                    if (existing.user_role !== 'authority' && w.role === 'authority') {
+                        e.user_role = 'authority';
+                        electionsMap.set(e.election_id, e);
+                    }
+                } else {
+                    e.user_role = w.role;
+                    electionsMap.set(e.election_id, e);
+                }
+            }
+        });
+
+        const elections = Array.from(electionsMap.values());
+        res.json(elections);
+    } catch (error) {
+        console.error('Error fetching participating elections:', error);
+        res.status(500).json({ message: 'Internal server error.' });
+    }
+};
+
+exports.getElectionCommitments = async (req, res) => {
+    try {
+        const { election_id } = req.params;
+
+        // 1. Fetch Election for Merkle Root
+        const election = await Election.findByPk(election_id);
+        if (!election) {
+            return res.status(404).json({ success: false, message: 'Election not found' });
+        }
+
+        // 2. Fetch ALL used tokens for this election
+        const tokens = await RegistrationToken.findAll({
+            where: {
+                election_id,
+                status: 'used'
+            }
+        });
+
+        // 3. Extract and SORT commitments (Must match backend generation logic)
+        const commitments = tokens
+            .map(t => t.commitment)
+            .filter(c => c)
+            .sort();
+
+        console.log(`[API] Serving ${commitments.length} commitments for ${election_id}`);
+
+        res.json({
+            success: true,
+            election_id,
+            merkle_root: election.merkle_root,
+            commitments
+        });
+
+    } catch (error) {
+        console.error("Error fetching election commitments:", error);
+        res.status(500).json({ success: false, message: error.message });
     }
 };

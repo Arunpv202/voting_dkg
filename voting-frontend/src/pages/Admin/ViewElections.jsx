@@ -6,23 +6,72 @@ import {
   PlayCircle, Timer, Fingerprint, Database, ExternalLink
 } from "lucide-react";
 
+import useAuthStore from "../../store/useAuthStore";
+import { useEffect } from "react";
+
 export default function ViewElections() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("ongoing");
+  const { walletAddress } = useAuthStore();
+  const [elections, setElections] = useState({
+    ongoing: [],
+    upcoming: [],
+    completed: []
+  });
+  const [loading, setLoading] = useState(true);
 
-  const generateDummy = (prefix, type) => Array.from({ length: 6 }, (_, i) => ({
-    id: `${type}-${i}`,
-    name: `${prefix} ${2024 + i}`,
-    creator: "Election Commission",
-    id_ref: `REG-00${i + 10}`,
-    dateInfo: type === "ongoing" ? "Ends in 2 days" : type === "upcoming" ? "Starts Jan 20" : "Ended Nov 15"
-  }));
+  useEffect(() => {
+    const fetchElections = async () => {
+      if (!walletAddress) return;
+      try {
+        const res = await fetch(`http://localhost:4000/api/elections/wallet/${walletAddress}`);
+        if (res.ok) {
+          const data = await res.json();
+          const now = new Date();
 
-  const elections = {
-    ongoing: generateDummy("General Election", "ongoing"),
-    upcoming: generateDummy("Council Voting", "upcoming"),
-    completed: generateDummy("Board Election", "completed")
-  };
+          const ongoing = [];
+          const upcoming = [];
+          const completed = [];
+
+          data.forEach(e => {
+            const start = new Date(e.start_time);
+            const end = new Date(e.end_time);
+
+            // Transform for UI
+            const uiElection = {
+              id: e.election_id,
+              name: e.election_name,
+              creator: e.creator_name,
+              id_ref: e.election_id,
+              dateInfo: "", // Set below
+              start_time: start,
+              end_time: end,
+              status: e.status // backend status
+            };
+
+            if (end < now) {
+              uiElection.dateInfo = `Ended: ${end.toLocaleDateString()}`;
+              completed.push(uiElection);
+            } else if (start > now) {
+              uiElection.dateInfo = `Starts: ${start.toLocaleString()}`;
+              upcoming.push(uiElection);
+            } else {
+              // Ongoing (Start <= now < End)
+              uiElection.dateInfo = `Ends: ${end.toLocaleString()}`;
+              ongoing.push(uiElection);
+            }
+          });
+
+          setElections({ ongoing, upcoming, completed });
+        }
+      } catch (err) {
+        console.error("Failed to fetch elections", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchElections();
+  }, [walletAddress]);
 
   return (
     <div className="min-h-screen bg-[#020617] text-white p-6 md:p-12 font-sans relative overflow-hidden">
@@ -97,8 +146,8 @@ function ElectionCard({ election, type }) {
           </div>
           <div className="flex flex-col items-end">
             <span className={`text-[10px] font-black tracking-[0.2em] px-3 py-1 rounded-full border mb-2 ${isOngoing ? 'border-emerald-500/30 text-emerald-400 bg-emerald-500/5' :
-                isUpcoming ? 'border-indigo-500/30 text-indigo-400 bg-indigo-500/5' :
-                  'border-gray-500/30 text-gray-500'
+              isUpcoming ? 'border-indigo-500/30 text-indigo-400 bg-indigo-500/5' :
+                'border-gray-500/30 text-gray-500'
               }`}>
               {type}
             </span>

@@ -23,6 +23,9 @@ db.Wallet.belongsTo(db.Election, { foreignKey: 'election_id', targetKey: 'electi
 db.Election.hasOne(db.ElectionCrypto, { foreignKey: 'election_id', sourceKey: 'election_id' });
 db.ElectionCrypto.belongsTo(db.Election, { foreignKey: 'election_id', targetKey: 'election_id' });
 
+db.RegistrationToken.belongsTo(db.Election, { foreignKey: 'election_id', targetKey: 'election_id' });
+db.Election.hasMany(db.RegistrationToken, { foreignKey: 'election_id', sourceKey: 'election_id' });
+
 
 
 module.exports = db;

@@ -89,11 +89,12 @@ export default function Round1({ electionId, dkgState, refresh }) {
             // 2. Store Secret Locally
             // Use shared initDB to ensure 'secrets' store exists
             const db = await initDB();
-            // KEY CHANGE: Use composite key [electionId]_[walletAddress] for isolation
-            const secretKey = `${activeElectionId}_${walletAddress}`;
+            // KEY CHANGE: Use composite key 'auth_' + [electionId]_[walletAddress] for distinct authority storage
+            const secretKey = `auth_${activeElectionId}_${walletAddress}`;
 
             await db.put('secrets', {
-                election_id: secretKey, // Using the composite key as the primary key if schema allows, or simple string key
+                storage_key: secretKey,
+                election_id: activeElectionId, // Store actual ID separately for reference
                 secret_scalar: validSecretHex, // Store the reduced scalar
                 public_key: pkHex,
                 created_at: new Date().toISOString()

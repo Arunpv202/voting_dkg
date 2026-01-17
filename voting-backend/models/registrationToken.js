@@ -7,8 +7,7 @@ module.exports = (sequelize, DataTypes) => {
         },
         token: {
             type: DataTypes.STRING,
-            unique: true,
-            allowNull: false
+            allowNull: false // Removed unique constraint to avoid exceeding MySQL's index limit
         },
         election_id: {
             type: DataTypes.STRING,
@@ -36,7 +35,13 @@ module.exports = (sequelize, DataTypes) => {
         }
     }, {
         timestamps: true,
-        underscored: true
+        underscored: true,
+        indexes: [
+            {
+                unique: true,
+                fields: ['token', 'election_id'] // Composite unique constraint
+            }
+        ]
     });
     return RegistrationToken;
 };
