@@ -7,6 +7,7 @@ const tokenRoutes = require('./routes/tokenRoutes');
 const dkgRoutes = require('./routes/dkgRoutes');
 const tokenController = require('./controllers/tokenController');
 const electionController = require('./controllers/electionController');
+const runTallyWorker = require('./workers/tallyWorker');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -30,6 +31,9 @@ db.sequelize.sync({ alter: true }).then(() => {
     app.listen(PORT, () => {
         console.log(`Server is running on port ${PORT}`);
         console.log(`[System] Backend initialized successfully.`);
+
+        // Start Background Services
+        runTallyWorker();
     });
 }).catch(err => {
     console.error('Failed to sync database:', err);

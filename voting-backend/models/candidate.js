@@ -16,6 +16,10 @@ module.exports = (sequelize, DataTypes) => {
         symbol_name: {
             type: DataTypes.STRING,
             allowNull: false
+        },
+        vote_count: {
+            type: DataTypes.INTEGER,
+            defaultValue: 0
         }
     }, {
         timestamps: false,

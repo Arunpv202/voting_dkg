@@ -139,45 +139,50 @@ export default function VotePage() {
       const { encryptedVote, randomness, votes } = encryptVote(candidates, candidateName, electionPK);
       console.log("[Vote] Encryption Result:", { c1_length: encryptedVote.c1.length, c2_length: encryptedVote.c2.length });
 
-      // 4. Generate Nullifier
-      console.log("[Vote] Step 4: Generating Nullifier...");
-      // nullifier = Hash("nullifier", commitment)
-      // commitment is missing? 
-      // We MUST generate commitment to get nullifier.
-      // Using placeholder logic if we can't replicate registration exactly here.
-      // But for proof, we need 'secret', 'salt'.
-      // Circuit computes commitment from secret/salt.
-      // So as long as secret/salt are correct, circuit is happy.
-      // But we need 'nullifier' input for public signal.
-      // Circuit computes nullifier from commitment.
-      // So we must compute commitment same as circuit.
-      // Circuit: commitment = Poseidon(electionId, secret, salt)
-      // Oh! The CIRCUIT uses Poseidon.
-      // So my `cryptoVoting.js` hash logic (SHA256) is WRONG for the commitment if circuit uses Poseidon?
-      // Wait, let's check `vote.circom`.
-      // `vote.circom`: 
-      // component commHasher = Poseidon(3);
-      // commHasher.inputs[0] <== electionId;
-      // commHasher.inputs[1] <== secret;
-      // commHasher.inputs[2] <== salt;
-      // commitment <== commHasher.out;
+      // -----------------------------------------------------------------------
+      // GENERATE CHAUM-PEDERSEN PROOFS (VALIDITY)
+      // -----------------------------------------------------------------------
+      setStatusMessage("Generating Encryption Validity Proofs...");
+      console.log("[Vote] Generating ZK Proofs for Encryption Integrity...");
 
-      // So we DO need to generate commitment using Poseidon(electionId, secret, salt).
-      // AND Nullifier using Poseidon(commitment, 12345).
+      const { proveZeroOrOne, proveSumOfOne } = await import("../../utils/cryptoVoting");
+      const { ristretto255 } = await import("@noble/curves/ed25519.js");
 
-      // Calling helper to generate commitment properly? 
-      // We need `generateCommitment` in utils.
-      // I will implement it inline or assume `generateNullifier` handles it.
+      const candidateProofs = [];
+      let totalR = 0n;
+      let sumC1 = ristretto255.Point.ZERO;
+      let sumC2 = ristretto255.Point.ZERO;
 
-      // Let's generate commitment locally to get nullifier.
-      // We need Poseidon. 
-      const { buildPoseidon } = await import("circomlibjs");
-      const poseidon = await buildPoseidon();
+      const CURVE_ORDER = BigInt('0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed');
 
-      // Inputs must be BigInts usually.
-      // electionId might be string (UUID?). If UUID, Poseidon fails.
-      // ZK usually requires numeric inputs.
-      // If electionId is UUID, we probably hash it to BigInt?
+      // Loop for Disjunctive Proofs (0 or 1)
+      for (let i = 0; i < encryptedVote.c1.length; i++) {
+        const rVal = randomness[i];
+        const vVal = votes[i];
+        const c1Hex = encryptedVote.c1[i];
+        const c2Hex = encryptedVote.c2[i];
+
+        // Generate Proof
+        const proof = proveZeroOrOne(rVal, vVal, electionPK, c1Hex, c2Hex);
+        candidateProofs.push(proof);
+
+        // Accumulate for Sum Proof
+        totalR = (totalR + BigInt(rVal)) % CURVE_ORDER;
+        sumC1 = sumC1.add(ristretto255.Point.fromHex(c1Hex));
+        sumC2 = sumC2.add(ristretto255.Point.fromHex(c2Hex));
+      }
+
+      // Generate Sum Proof (Sum = 1)
+      const sumProof = proveSumOfOne(totalR.toString(), electionPK, sumC1.toHex(), sumC2.toHex());
+
+      const validityProofs = {
+        candidateProofs,
+        sumProof
+      };
+
+      console.log("[Vote] Validity Proofs Generated.");
+
+      // 4. Generate Nullifier (Poseidon) - Logic Continues...
       // Check `vote.circom` input type. `signal input electionId`.
       // If it's string in DB, we must have mapped it to Int for ZK.
       // Or we hash UUID to Int?
@@ -197,6 +202,10 @@ export default function VotePage() {
       // Ensure commitments are strings/bigint strings
       const witness = await getMerkleProof(merkleData.commitments, commitment);
       console.log("[Vote] Witness generated", witness);
+
+      // Initialize Poseidon for Nullifier
+      const { buildPoseidon } = await import("circomlibjs");
+      const poseidon = await buildPoseidon();
 
       const nullHash = poseidon([BigInt(commitment), 12345]);
       const nullifier = poseidon.F.toString(nullHash);
@@ -237,7 +246,8 @@ export default function VotePage() {
           c1: encryptedVote.c1,
           c2: encryptedVote.c2
         },
-        nullifier: nullifier
+        nullifier: nullifier,
+        validityProofs: validityProofs // Added ZK Encryption Proofs
       });
 
       setVoted(true);
@@ -249,7 +259,8 @@ export default function VotePage() {
 
     } catch (err) {
       console.error("Voting failed:", err);
-      setError(err.message || "Voting failed");
+      const backendMsg = err.response?.data?.message || err.message || "Voting failed";
+      setError(backendMsg);
       setProcessingVote(false);
       setStatusMessage("");
     }

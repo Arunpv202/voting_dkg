@@ -54,8 +54,8 @@ export default function ExistingElections() {
               start_time: start,
               end_time: end,
               status: e.status,
-              my_role: e.my_role,
-              authority_id: e.my_authority_id
+              my_role: e.user_role, // Fixed: user_role from backend
+              authority_id: e.my_authority_id // Fixed: now sent by backend
             };
 
             if (end < now) {
@@ -170,12 +170,15 @@ function ElectionCard({ election, type, navigate }) {
           <div className="p-3 rounded-2xl bg-white/5 text-indigo-400 group-hover:bg-indigo-600 group-hover:text-white transition-all duration-300">
             <BarChart3 size={24} />
           </div>
-          <span className={`text-[10px] font-black tracking-widest px-3 py-1 rounded-full border ${isOngoing ? 'border-emerald-500/30 text-emerald-400 bg-emerald-500/5' :
-            isUpcoming ? 'border-indigo-500/30 text-indigo-400 bg-indigo-500/5' :
-              'border-gray-500/30 text-gray-500 bg-gray-500/5'
-            }`}>
-            {type}
-          </span>
+          <div className="flex flex-col items-end gap-1">
+            <span className={`text-[10px] font-black tracking-widest px-3 py-1 rounded-full border ${isOngoing ? 'border-emerald-500/30 text-emerald-400 bg-emerald-500/5' :
+              isUpcoming ? 'border-indigo-500/30 text-indigo-400 bg-indigo-500/5' :
+                'border-gray-500/30 text-gray-500 bg-gray-500/5'
+              }`}>
+              {type}
+            </span>
+            <span className="text-[10px] text-gray-500 font-mono">ID: {election.id}</span>
+          </div>
         </div>
 
         <h3 className="text-2xl font-bold mb-1 leading-tight">{election.name}</h3>
@@ -200,7 +203,7 @@ function ElectionCard({ election, type, navigate }) {
               </button>
             )}
             <button
-              onClick={() => alert("View Result Logic Here")} // Placeholder for View Result
+              onClick={() => navigate(`/results/${election.id}`)}
               className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-all shadow-lg shadow-emerald-900/20"
             >
               View Result

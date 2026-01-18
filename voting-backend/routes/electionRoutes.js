@@ -25,4 +25,9 @@ router.get('/wallet/:wallet_address', electionController.getElectionsByWallet);
 // Add route to fetch participating elections
 router.get('/participating/:walletAddress', electionController.getParticipatingElections);
 
+// Decryption Route
+const resultController = require('../controllers/resultController');
+router.post('/:election_id/decrypt', resultController.submitDecryptionShare);
+router.get('/:election_id/decrypt/:authority_id/status', resultController.getDecryptionStatus);
+
 module.exports = router;

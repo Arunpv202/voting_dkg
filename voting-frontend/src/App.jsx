@@ -14,6 +14,7 @@ import ViewElections from "./pages/Admin/ViewElections";
 /* ================= AUTHORITY ================= */
 import EnterDKG from "./pages/Authority/EnterDKG";
 import DKGDashboard from "./pages/Authority/DKG/DKGDashboard";
+import AuthorityDecryption from "./pages/Authority/AuthorityDecryption";
 
 /* ================= USER ================= */
 import UserDashboard from "./pages/User/UserDashboard";
@@ -24,6 +25,8 @@ import FaceVerification from "./pages/User/FaceVerification";
 import VotePage from "./pages/User/VotePage";
 import ParticipatedElections from "./pages/User/ParticipatedElections";
 
+import ResultPage from "./pages/Common/ResultPage";
+
 function App() {
   return (
     <BrowserRouter>
@@ -32,6 +35,7 @@ function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/connect-wallet" element={<ConnectWallet />} />
         <Route path="/generate-key" element={<GenerateKey />} />
+        <Route path="/results/:id" element={<ResultPage />} />
 
         {/* -------- Admin -------- */}
         <Route path="/admin/dashboard" element={<AdminDashboard />} />
@@ -45,6 +49,7 @@ function App() {
         {/* -------- Authority -------- */}
         <Route path="/authority/enter" element={<EnterDKG />} />
         <Route path="/authority/dkg/:electionId" element={<DKGDashboard />} />
+        <Route path="/authority/dkg/dashboard/:id" element={<AuthorityDecryption />} />
 
         {/* -------- User -------- */}
         <Route path="/user/dashboard" element={<UserDashboard />} />

@@ -46,7 +46,8 @@ export default function ViewElections() {
               dateInfo: "", // Set below
               start_time: start,
               end_time: end,
-              status: e.status // backend status
+              status: e.status, // backend status
+              authority_id: e.my_authority_id // Add this
             };
 
             if (end < now) {
@@ -131,6 +132,9 @@ function ElectionCard({ election, type }) {
   const isUpcoming = type === "upcoming";
   const isCompleted = type === "completed";
 
+  // Debug Log
+  console.log(`[Validation] Election ${election.id} AuthID:`, election.authority_id);
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -169,10 +173,24 @@ function ElectionCard({ election, type }) {
       <div className="space-y-3">
         {isCompleted ? (
           <div className="grid grid-cols-2 gap-3">
-            <button className="py-3 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-all shadow-lg shadow-emerald-900/20">
+            <button
+              onClick={() => {
+                if (election.authority_id) {
+                  navigate(`/authority/dkg/dashboard/${election.id}`, { state: { authorityId: election.authority_id } });
+                } else {
+                  alert("You are not an authority for this election.");
+                }
+              }}
+              className={`py-3 text-xs font-bold rounded-xl transition-all shadow-lg ${election.authority_id
+                ? "bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/20"
+                : "bg-gray-700 text-gray-500 cursor-not-allowed"
+                }`}
+            >
               Calculate
             </button>
-            <button className="py-3 bg-white/5 border border-white/10 hover:bg-white/10 text-white text-xs font-bold rounded-xl transition-all">
+            <button
+              onClick={() => navigate(`/results/${election.id}`)}
+              className="py-3 bg-white/5 border border-white/10 hover:bg-white/10 text-white text-xs font-bold rounded-xl transition-all">
               View Result
             </button>
           </div>

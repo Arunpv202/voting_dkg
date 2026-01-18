@@ -40,19 +40,36 @@ export default function EnterElection() {
     let currentLevel = ordered.map(c => BigInt(c));
 
     // 2. Build Tree
-    while (currentLevel.length > 1) {
+    // 2. Build Tree (Fixed Depth: 20 levels to match backend)
+    const MAX_LEVELS = 20;
+
+    for (let level = 0; level < MAX_LEVELS; level++) {
       const nextLevel = [];
+      // If currentLevel is empty (should not happen if check above passes, but safe coding)
+      // If we have remaining nodes, process them pairs
+      // If we have 1 node, we hash with 0
+
       for (let i = 0; i < currentLevel.length; i += 2) {
         const left = currentLevel[i];
-        const right = (i + 1 < currentLevel.length) ? currentLevel[i + 1] : BigInt(0); // Pad 0
+        const right = (i + 1 < currentLevel.length) ? currentLevel[i + 1] : BigInt(0); // Pad with 0
 
         const hash = poseidon([left, right]);
         nextLevel.push(BigInt(poseidon.F.toString(hash)));
       }
+
+      // If we are not at MAX_LEVELS yet, we MUST continue up. 
+      // Even if nextLevel has 1 item, it needs to be hashed with 0 in the NEXT iteration 
+      // UNLESS we are simply replacing the levels array.
+      // Wait, backend logic:
+      // while (this.levels.length <= MAX_LEVELS) ... 
+      // It pushes nextLevel. 
+      // So if nextLevel has 1 element, in next iter it becomes `left`, right is `0`.
+
       currentLevel = nextLevel;
     }
 
     // Root as Hex String (0x prefix)
+    // After 20 iterations, currentLevel should have 1 element if we started with < 2^20 elements
     const rootBig = currentLevel.length > 0 ? currentLevel[0] : BigInt(0);
     return "0x" + rootBig.toString(16);
   };

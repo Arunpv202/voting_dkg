@@ -25,13 +25,17 @@ module.exports = (sequelize, DataTypes) => {
             type: DataTypes.DATE,
             allowNull: true
         },
-        status: {
-            type: DataTypes.ENUM('created', 'registration', 'setup_completed', 'voting', 'ended'),
-            defaultValue: 'created'
-        },
         merkle_root: {
             type: DataTypes.STRING,
             allowNull: true
+        },
+        encrypted_tally: {
+            type: DataTypes.JSON,
+            allowNull: true
+        },
+        status: {
+            type: DataTypes.ENUM('created', 'registration', 'setup_completed', 'voting', 'ended', 'completed'),
+            defaultValue: 'created'
         }
     }, {
         timestamps: true,

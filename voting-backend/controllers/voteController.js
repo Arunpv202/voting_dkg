@@ -26,15 +26,27 @@ exports.castVote = async (req, res) => {
             return res.status(400).json({ success: false, message: "Missing required vote data" });
         }
 
-        // 2. Check Election Status
-        const election = await Election.findByPk(election_id);
+        // 2. Check Election Status & Time
+        const election = await Election.findByPk(election_id, {
+            include: [{ model: ElectionCrypto }]
+        });
         if (!election) {
             console.error(`[Vote] Election not found: ${election_id}`);
             return res.status(404).json({ success: false, message: "Election not found" });
         }
-        console.log(`[Vote] Validated election existence: ${election.title}`);
+        console.log(`[Vote] Validated election existence: ${election.election_name}`);
 
-        // TODO: ideally check election.status === 'ongoing', assuming status logic is handled elsewhere or relaxed for now.
+        const now = new Date();
+        const endTime = new Date(election.end_time);
+
+        if (now > endTime) {
+            console.warn(`[Vote] Attempt to vote after election ended. Now: ${now}, End: ${endTime}`);
+            return res.status(403).json({ success: false, message: "Election has ended. Voting is closed." });
+        }
+
+        if (election.status === 'completed') {
+            return res.status(403).json({ success: false, message: "Election voting is completed." });
+        }
 
         // 3. Double Voting Check (Nullifier)
         console.log(`[Vote] Checking nullifier: ${nullifier}`);
@@ -63,6 +75,99 @@ exports.castVote = async (req, res) => {
         }
 
         const vKey = JSON.parse(fs.readFileSync(vKeyPath, 'utf8'));
+
+        /* ------------------------------------------------------------------
+         * SECURITY CHECK: VALIDATE PUBLIC SIGNALS
+         * The ZK Proof proves: "I know a secret that produces these signals."
+         * We must verify these signals match the REAL Election Data.
+         * ------------------------------------------------------------------ */
+
+        // Signal Order in vote.circom: [root, nullifier, electionId, C1..., C2...]
+        const signalRoot = publicSignals[0];
+        const signalNullifier = publicSignals[1];
+        const signalElectionId = publicSignals[2];
+
+        // 1. Verify Merkle Root matches DB
+        // DB stores "0x..." Hex. Signal is Decimal String.
+        const dbRootBigInt = BigInt(election.merkle_root);
+        if (signalRoot !== dbRootBigInt.toString()) {
+            console.error(`[Vote] SECURITY ALARM: Merkle Root Mismatch!`);
+            console.error(`  Expected (DB): ${dbRootBigInt.toString()}`);
+            console.error(`  Received (Proof): ${signalRoot}`);
+            return res.status(400).json({ success: false, message: "Invalid Merkle Root (Stale or Fake Tree)" });
+        }
+
+        // 2. Verify Nullifier matches Payload
+        if (signalNullifier !== nullifier) {
+            console.error(`[Vote] SECURITY ALARM: Nullifier Mismatch!`);
+            console.error(`  Payload: ${nullifier}`);
+            console.error(`  Proof:   ${signalNullifier}`);
+            return res.status(400).json({ success: false, message: "Nullifier mismatch between payload and proof" });
+        }
+
+        // 3. Verify Election ID Binding
+        // We must reconstruct the Election ID Hash using same logic as Frontend
+        const { buildPoseidon } = require('circomlibjs');
+        const SHA256 = require('crypto-js/sha256');
+        const poseidon = await buildPoseidon();
+
+        const hashHexString = SHA256(election_id).toString();
+        const electionIdBigInt = BigInt("0x" + hashHexString) % poseidon.F.p;
+
+        if (signalElectionId !== electionIdBigInt.toString()) {
+            console.error(`[Vote] SECURITY ALARM: Election ID Mismatch!`);
+            console.error(`  Expected (Hash): ${electionIdBigInt.toString()}`);
+            console.error(`  Received (Proof): ${signalElectionId}`);
+            return res.status(400).json({ success: false, message: "Proof is for a different election!" });
+        }
+
+        console.log("[Vote] Security Checks Passed: Root, Nullifier, and ElectionId match.");
+
+        /* ------------------------------------------------------------------
+         * ENCRYPTION VALIDITY CHECK (Chaum-Pedersen)
+         * Ensure C1, C2 encrypts valid binary vote with Sum=1
+         * ------------------------------------------------------------------ */
+        const { validityProofs } = req.body;
+        if (!validityProofs || !validityProofs.candidateProofs || !validityProofs.sumProof) {
+            return res.status(400).json({ success: false, message: "Missing Encryption Validity Proofs" });
+        }
+
+        const zkUtils = require('../utils/zkProofs');
+        const { ristretto255 } = require('@noble/curves/ed25519.js');
+        const electionPK = election.ElectionCrypto ? election.ElectionCrypto.election_pk : null;
+
+        if (!electionPK) {
+            console.error(`[Vote] CRITICAL: Election Public Key not found for ${election_id}`);
+            return res.status(500).json({ success: false, message: "Election Public Key configuration error" });
+        }
+
+        // 1. Verify Each Candidate (0 or 1)
+        console.log("[Vote] Verifying Encryption Integrity...");
+
+        let sumC1 = ristretto255.Point.ZERO;
+        let sumC2 = ristretto255.Point.ZERO;
+
+        for (let i = 0; i < encryptedVote.c1.length; i++) {
+            const c1Hex = encryptedVote.c1[i];
+            const c2Hex = encryptedVote.c2[i];
+            const proof = validityProofs.candidateProofs[i];
+
+            if (!zkUtils.verifyZeroOrOne(proof, electionPK, c1Hex, c2Hex)) {
+                console.error(`[Vote] Encryption Validity Failed for Candidate ${i}`);
+                return res.status(400).json({ success: false, message: `Invalid Encryption for Candidate ${i}` });
+            }
+
+            sumC1 = sumC1.add(ristretto255.Point.fromHex(c1Hex));
+            sumC2 = sumC2.add(ristretto255.Point.fromHex(c2Hex));
+        }
+
+        // 2. Verify Sum (Sum = 1)
+        if (!zkUtils.verifySumOfOne(validityProofs.sumProof, electionPK, sumC1.toHex(), sumC2.toHex())) {
+            console.error("[Vote] Encryption Validity Failed for Vote Sum");
+            return res.status(400).json({ success: false, message: "Invalid Vote Sum (Must be 1)" });
+        }
+
+        console.log("[Vote] Encryption Validity Verified (Chaum-Pedersen)");
 
         // Verify
         console.log("[Vote] Verifying ZK Proof...");

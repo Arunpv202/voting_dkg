@@ -284,7 +284,29 @@ exports.getElectionsByWallet = async (req, res) => {
             return res.json([]);
         }
 
-        const elections = wallets.map(w => w.Election).filter(e => e);
+        // Also fetch where they are AUTHORITY to get the ID
+        const authorityRoles = await Wallet.findAll({
+            where: {
+                wallet_address,
+                role: ['authority', 'admin'] // Broaden to include admin roles that might have AuthID
+            }
+        });
+
+        const elections = wallets.map(w => {
+            const el = w.Election.toJSON();
+
+            // Check broadly for ANY record linking this wallet+election to an authority_id
+            const authRole = authorityRoles.find(ar => ar.election_id === el.election_id && ar.authority_id);
+
+            if (authRole) {
+                el.my_authority_id = authRole.authority_id;
+            } else if (w.authority_id) {
+                // Fallback to the admin wallet itself if it has one
+                el.my_authority_id = w.authority_id;
+            }
+            return el;
+        }).filter(e => e);
+
         res.json(elections);
     } catch (error) {
         console.error("Error fetching admin elections:", error);
@@ -319,10 +341,12 @@ exports.getParticipatingElections = async (req, res) => {
                     const existing = electionsMap.get(e.election_id);
                     if (existing.user_role !== 'authority' && w.role === 'authority') {
                         e.user_role = 'authority';
+                        e.my_authority_id = w.authority_id;
                         electionsMap.set(e.election_id, e);
                     }
                 } else {
                     e.user_role = w.role;
+                    e.my_authority_id = w.authority_id;
                     electionsMap.set(e.election_id, e);
                 }
             }

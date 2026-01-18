@@ -268,3 +268,173 @@ export const generateNullifier = async (commitment) => {
     const hash = poseidon([BigInt(commitment), BigInt(12345)]);
     return poseidon.F.toString(hash);
 };
+
+/* -------------------- CHAUM-PEDERSEN ZK PROOFS -------------------- */
+
+// Helper: Hash Points to Scalar (Fiat-Shamir)
+const hashToScalar = (values) => {
+    // values is array of hex strings or BigInts
+    const str = values.map(v => v.toString()).join("::");
+    const hashHex = SHA256(str).toString();
+    const CURVE_ORDER = BigInt('0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed');
+    return BigInt("0x" + hashHex) % CURVE_ORDER;
+};
+
+// 1. Disjunctive Chaum-Pedersen Proof (Proves v is 0 OR 1)
+// C1 = r*G, C2 = r*PK + v*G
+export const proveZeroOrOne = (rStr, vVal, pkHex, c1Hex, c2Hex) => {
+    const CURVE_ORDER = BigInt('0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed');
+    const G = ristretto255.Point.BASE;
+    const PK = ristretto255.Point.fromHex(pkHex);
+    const C1 = ristretto255.Point.fromHex(c1Hex);
+    const C2 = ristretto255.Point.fromHex(c2Hex);
+
+    const r = BigInt(rStr);
+    const v = BigInt(vVal); // 0n or 1n
+
+    // We generate a "Simulated" proof for the false value, and "Real" proof for true value.
+
+    // Random scalars for simulation check
+    // We need 3 randoms: w (real commitment), u, c (fake challenge)
+    const w = BigInt("0x" + Buffer.from(randomScalar()).toString('hex')) % CURVE_ORDER;
+    const u = BigInt("0x" + Buffer.from(randomScalar()).toString('hex')) % CURVE_ORDER;
+    const c_fake = BigInt("0x" + Buffer.from(randomScalar()).toString('hex')) % CURVE_ORDER;
+
+    let A0, B0, A1, B1, c0, c1, r0, r1;
+
+    if (v === 1n) {
+        // Real Value is 1. Fake Value is 0.
+        // Simulate Proof for v=0 (Fake)
+        // c0 is fake challenge. r0 is fake response (u).
+        // Verification Eq for 0: 
+        // A0 = r0*G - c0*C1
+        // B0 = r0*PK - c0*C2 (since v=0 implies C2 = r*PK)
+
+        A0 = G.multiply(u).subtract(C1.multiply(c_fake));
+        B0 = PK.multiply(u).subtract(C2.multiply(c_fake));
+
+        c0 = c_fake;
+        r0 = u;
+
+        // Commit for v=1 (Real)
+        // A1 = w*G
+        // B1 = w*PK
+        A1 = G.multiply(w);
+        B1 = PK.multiply(w);
+
+        // Challenge Calculation
+        const c_total = hashToScalar([PK.toHex(), C1.toHex(), C2.toHex(), A0.toHex(), B0.toHex(), A1.toHex(), B1.toHex()]);
+
+        // Real Challenge: c1 = c_total - c0
+        c1 = (c_total - c0) % CURVE_ORDER;
+        if (c1 < 0n) c1 += CURVE_ORDER;
+
+        // Response for v=1: r1 = w + c1*r
+        r1 = (w + c1 * r) % CURVE_ORDER;
+
+    } else {
+        // Real Value is 0. Fake Value is 1.
+        // Simulate Proof for v=1 (Fake)
+        // Verification Eq for 1:
+        // A1 = r1*G - c1*C1
+        // B1 = r1*PK - c1*(C2 - G)
+
+        const C2_minus_G = C2.subtract(G);
+        A1 = G.multiply(u).subtract(C1.multiply(c_fake));
+        B1 = PK.multiply(u).subtract(C2_minus_G.multiply(c_fake));
+
+        c1 = c_fake;
+        r1 = u;
+
+        // Commit for v=0 (Real)
+        // A0 = w*G
+        // B0 = w*PK
+        A0 = G.multiply(w);
+        B0 = PK.multiply(w);
+
+        // Challenge Calculation
+        const c_total = hashToScalar([PK.toHex(), C1.toHex(), C2.toHex(), A0.toHex(), B0.toHex(), A1.toHex(), B1.toHex()]);
+
+        // Real Challenge: c0 = c_total - c1
+        c0 = (c_total - c1) % CURVE_ORDER;
+        if (c0 < 0n) c0 += CURVE_ORDER;
+
+        // Response for v=0: r0 = w + c0*r
+        r0 = (w + c0 * r) % CURVE_ORDER;
+    }
+
+    return {
+        a0: A0.toHex(), b0: B0.toHex(),
+        a1: A1.toHex(), b1: B1.toHex(),
+        c0: c0.toString(), c1: c1.toString(),
+        r0: r0.toString(), r1: r1.toString()
+    };
+};
+
+// 2. Sum Proof (Chaum-Pedersen for Sum=1)
+// We sum all r's -> R_total. Sum all votes -> 1.
+// Proves that Sum(C1) = R_total*G AND Sum(C2) = R_total*PK + 1*G
+// Essentially proves Decrypt(SumC) == 1
+export const proveSumOfOne = (totalRStr, pkHex, sumC1Hex, sumC2Hex) => {
+    const CURVE_ORDER = BigInt('0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed');
+    const G = ristretto255.Point.BASE;
+    const PK = ristretto255.Point.fromHex(pkHex);
+    const SumC1 = ristretto255.Point.fromHex(sumC1Hex);
+    const SumC2 = ristretto255.Point.fromHex(sumC2Hex);
+    const TotalR = BigInt(totalRStr);
+
+    // We claim: SumC2 - G = TotalR * PK
+    // And SumC1 = TotalR * G
+    // Standard Chaum Pedersen for Log Equality
+    const M_G = SumC2.subtract(G); // (SumC2 - G)
+
+    // Commitment
+    const w = BigInt("0x" + Buffer.from(randomScalar()).toString('hex')) % CURVE_ORDER;
+    const A = G.multiply(w);
+    const B = PK.multiply(w);
+
+    // Challenge
+    const c = hashToScalar([PK.toHex(), SumC1.toHex(), M_G.toHex(), A.toHex(), B.toHex()]);
+
+    // Response
+    const r_resp = (w + c * TotalR) % CURVE_ORDER;
+
+    return {
+        a: A.toHex(),
+        b: B.toHex(),
+        c: c.toString(),
+        r: r_resp.toString()
+    };
+};
+
+/* -------------------- DECRYPTION PROOFS -------------------- */
+// Proves: log_G(Y) == log_C1(D) == x
+// Y = Public Share, D = Decrypted Share, x = Secret Share
+export const proveDecryptionShare = (xStr, yHex, c1Hex, dHex) => {
+    const CURVE_ORDER = BigInt('0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed');
+    const G = ristretto255.Point.BASE;
+    const Y = ristretto255.Point.fromHex(yHex);
+    const C1 = ristretto255.Point.fromHex(c1Hex);
+    const D = ristretto255.Point.fromHex(dHex);
+    const x = BigInt(xStr); // Secret
+
+    // Commitment
+    const w = BigInt("0x" + Buffer.from(randomScalar()).toString('hex')) % CURVE_ORDER;
+    const A = G.multiply(w);  // A = w*G
+    const B = C1.multiply(w); // B = w*C1
+
+    // Challenge
+    // Hash(Y, C1, D, A, B)
+    const c = hashToScalar([Y.toHex(), C1.toHex(), D.toHex(), A.toHex(), B.toHex()]);
+
+    // Response
+    // r = w + c*x
+    const r = (w + c * x) % CURVE_ORDER;
+
+    return {
+        a: A.toHex(),
+        b: B.toHex(),
+        c: c.toString(),
+        r: r.toString()
+    };
+};
