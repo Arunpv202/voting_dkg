@@ -5,7 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js"
+    "dev": "nodemon server.js",
+    "build:circuits": "node scripts/setup-circuits.js"
   },
   "dependencies": {
     "@noble/curves": "^2.0.1",

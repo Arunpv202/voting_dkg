@@ -11,17 +11,16 @@ import {
   Loader2
 } from "lucide-react";
 import axios from "axios";
-import { groth16 } from "snarkjs";
 import * as snarkjs from "snarkjs";
 
 import useAuthStore from "../../store/useAuthStore";
 import { getSecrets } from "../../utils/zkStorage";
-import { getMerkleProof, encryptVote, generateNullifier, toHex, generateCommitment, stringToField } from "../../utils/cryptoVoting";
+import { getMerkleProof, encryptVote, generateCommitment, stringToField } from "../../utils/cryptoVoting";
 
 export default function VotePage() {
   const navigate = useNavigate();
   const { election_id } = useParams();
-  const { walletAddress, electionId: storedElectionId } = useAuthStore();
+  const { walletAddress } = useAuthStore();
 
   const [voted, setVoted] = useState(false);
   const [selectedCandidate, setSelectedCandidate] = useState(null);
@@ -110,7 +109,7 @@ export default function VotePage() {
       console.log("[Vote] Step 2: Reconstructing Merkle Tree...");
       setStatusMessage("Reconstructing Merkle Tree...");
 
-      const { importSHA256 } = await import("crypto-js");
+    
 
       // Calculate Commitment (needed to find index)
       // Assuming commitment = SHA256(election_id + zkSecret + salt)
@@ -194,7 +193,6 @@ export default function VotePage() {
       // Conversion helper
       // Use standard helper to ensure consistency with Registration
       const commitment = await generateCommitment(election_id, secrets.zkSecret, secrets.salt);
-      console.log("[Vote] Derived Commitment:", commitment);
       console.log("[Vote] Derived Commitment:", commitment);
 
       // Generate Merkle Witness
@@ -370,6 +368,6 @@ export default function VotePage() {
           )}
         </AnimatePresence>
       </div>
-    </div >
+    </div>
   );
 }
