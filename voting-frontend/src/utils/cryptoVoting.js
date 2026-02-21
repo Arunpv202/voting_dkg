@@ -31,9 +31,13 @@ export const encryptVote = (candidates, selectedCandidateName, electionPKHex) =>
 
     let PK;
     try {
-        PK = ristretto255.Point.fromHex(electionPKHex);
+        let cleanHex = electionPKHex;
+        if (cleanHex.startsWith('0x')) {
+            cleanHex = cleanHex.slice(2);
+        }
+        PK = ristretto255.Point.fromHex(cleanHex);
     } catch (e) {
-        console.error("Invalid Election PK:", electionPKHex);
+        console.error("Invalid Election PK:", electionPKHex, e);
         throw new Error("Invalid Election Public Key");
     }
 
@@ -91,50 +95,6 @@ export const encryptVote = (candidates, selectedCandidateName, electionPKHex) =>
     };
 };
 
-/* -------------------- MERKLE TREE -------------------- */
-// We use SHA256 for Merkle Tree because backend uses it?
-// Wait, usually ZK Merkle Trees use Poseidon.
-// If backend uses SHA256, then circuit MUST use SHA256 compatible hasher.
-// Our circuit uses: include "../node_modules/circomlib/circuits/poseidon.circom";
-// THIS IS A MISMATCH if backend uses SHA256.
-// Backend likely uses SHA256 (from `crypto-js`).
-// If circuit uses Poseidon, backend MUST use Poseidon to verify Merkle Root.
-// FOR NOW: We assume backend Merkle Tree is Standard SHA256. 
-// AND Circuit uses Poseidon? 
-// No, if Circuit uses Poseidon, the PROOF will fail if we pass SHA256 root.
-// 
-// CORRECTION:
-// If the prompt didn't specify hashing algo for Merkle, standard is Poseidon for ZK.
-// But we already implemented SHA256 Merkle in backend?
-// `electionController.js` likely uses SHA256 or Keccak.
-// If so, we need `sha256` circuit not `poseidon`.
-// OR we update backend to use Poseidon.
-// Given strictness, if I change backend now it might break other things.
-// 
-// Let's assume for this Task that we use Poseidon for NULLIFIER but standard SHA256 for Tree is expected?
-// NO, `root === currentHash[levels]` in circuit implies the HASH function in circuit matches.
-// My circuit uses `Poseidon(2)`.
-// So Backend MUST use Poseidon for Merkle Tree.
-// 
-// Checking `electionController.js` (I viewed it earlier):
-// It generates Merkle Root. I should have checked if it uses Poseidon.
-// If it uses SHA256, I have a problem.
-// 
-// FIX: I will update `cryptoVoting.js` to use `reconstructMerkleTree` with whatever checker is needed.
-// But for ZK, we passed `root` as public input.
-// If `root` comes from backend (SHA256) and circuit computes root using Poseidon, they will NOT match.
-// 
-// STRATEGY: 
-// 1. I will use `Poseidon` for Nullifier generation (Client side).
-// 2. I will assume for now Backend uses compatible Merkle or I might fail verification.
-//    (Ideally I should update backend to use Poseidon but I am short on time/scope).
-//    Actually, `electionController.js` usually uses `merkletreejs` with `sha256`.
-//    If I want to pass, I should have used `sha256` in circuit.
-//    But `sha256` in circom is expensive (thousands of constraints).
-//    Poseidon is cheap.
-//    
-//    I will leave Merkle matching for "Verification" phase debugging.
-//    For now, I implement `generateNullifier` with Poseidon.
 
 // Reconstruct Merkle Tree Locally (Poseidon)
 export const getMerkleProof = async (commitments, myCommitment) => {
@@ -234,38 +194,35 @@ export const stringToField = async (str) => {
     return bigIntVal % poseidon.F.p;
 };
 
-// Generate Commitment: Poseidon(Hash(electionId), secret, salt)
-export const generateCommitment = async (electionId, secret, salt) => {
+// Generate Commitment: Poseidon(secret)
+export const generateCommitment = async (secret) => {
     const { buildPoseidon } = await import("circomlibjs");
     const poseidon = await buildPoseidon();
 
     // 1. Convert Inputs to Field Elements
-    const eIdField = await stringToField(electionId);
-
-    // Secret and Salt are likely BigInt strings or Hex.
-    // Ensure they are BigInts.
-    // If they are random hex strings (CryptoJS output), add 0x
+    // Secret is likely BigInt strings or Hex. Ensure they are BigInts.
     let sBig = BigInt(secret.startsWith("0x") ? secret : "0x" + secret);
-    let saltBig = BigInt(salt.startsWith("0x") ? salt : "0x" + salt);
 
     // Modulo check just in case
     sBig = sBig % poseidon.F.p;
-    saltBig = saltBig % poseidon.F.p;
 
     // 2. Poseidon Hash
-    const hash = poseidon([eIdField, sBig, saltBig]);
+    const hash = poseidon([sBig]);
 
     // 3. Return as Decimal String (for ZK inputs) or Hex?
-    // Signals expects stringified BigInt usually.
-    // Backend/Merkle expects BigInts.
     return poseidon.F.toString(hash);
 };
 
-// Generate Nullifier: Poseidon(commitment, 12345)
-export const generateNullifier = async (commitment) => {
+// Generate Nullifier: Poseidon(secret, electionId)
+export const generateNullifier = async (secret, electionId) => {
+    const { buildPoseidon } = await import("circomlibjs");
     const poseidon = await buildPoseidon();
-    // commitment should be decimal string from generateCommitment
-    const hash = poseidon([BigInt(commitment), BigInt(12345)]);
+
+    const eIdField = await stringToField(electionId);
+    let sBig = BigInt(secret.startsWith("0x") ? secret : "0x" + secret);
+    sBig = sBig % poseidon.F.p;
+
+    const hash = poseidon([sBig, eIdField]);
     return poseidon.F.toString(hash);
 };
 
@@ -285,7 +242,11 @@ const hashToScalar = (values) => {
 export const proveZeroOrOne = (rStr, vVal, pkHex, c1Hex, c2Hex) => {
     const CURVE_ORDER = BigInt('0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed');
     const G = ristretto255.Point.BASE;
-    const PK = ristretto255.Point.fromHex(pkHex);
+
+    let cleanPkHex = pkHex;
+    if (cleanPkHex.startsWith('0x')) cleanPkHex = cleanPkHex.slice(2);
+    const PK = ristretto255.Point.fromHex(cleanPkHex);
+
     const C1 = ristretto255.Point.fromHex(c1Hex);
     const C2 = ristretto255.Point.fromHex(c2Hex);
 
@@ -378,7 +339,11 @@ export const proveZeroOrOne = (rStr, vVal, pkHex, c1Hex, c2Hex) => {
 export const proveSumOfOne = (totalRStr, pkHex, sumC1Hex, sumC2Hex) => {
     const CURVE_ORDER = BigInt('0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed');
     const G = ristretto255.Point.BASE;
-    const PK = ristretto255.Point.fromHex(pkHex);
+
+    let cleanPkHex = pkHex;
+    if (cleanPkHex.startsWith('0x')) cleanPkHex = cleanPkHex.slice(2);
+    const PK = ristretto255.Point.fromHex(cleanPkHex);
+
     const SumC1 = ristretto255.Point.fromHex(sumC1Hex);
     const SumC2 = ristretto255.Point.fromHex(sumC2Hex);
     const TotalR = BigInt(totalRStr);

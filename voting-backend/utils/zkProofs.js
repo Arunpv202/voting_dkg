@@ -18,9 +18,12 @@ const verifyZeroOrOne = (proof, pkHex, c1Hex, c2Hex) => {
     try {
         const CURVE_ORDER = BigInt('0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed');
         const G = ristretto255.Point.BASE;
-        const PK = ristretto255.Point.fromHex(pkHex);
-        const C1 = ristretto255.Point.fromHex(c1Hex);
-        const C2 = ristretto255.Point.fromHex(c2Hex);
+
+        const cleanHex = (hex) => hex.startsWith('0x') ? hex.slice(2) : hex;
+
+        const PK = ristretto255.Point.fromHex(cleanHex(pkHex));
+        const C1 = ristretto255.Point.fromHex(cleanHex(c1Hex));
+        const C2 = ristretto255.Point.fromHex(cleanHex(c2Hex));
 
         const A0 = ristretto255.Point.fromHex(proof.a0);
         const B0 = ristretto255.Point.fromHex(proof.b0);
@@ -87,9 +90,12 @@ const verifySumOfOne = (proof, pkHex, sumC1Hex, sumC2Hex) => {
     try {
         const CURVE_ORDER = BigInt('0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed');
         const G = ristretto255.Point.BASE;
-        const PK = ristretto255.Point.fromHex(pkHex);
-        const SumC1 = ristretto255.Point.fromHex(sumC1Hex);
-        const SumC2 = ristretto255.Point.fromHex(sumC2Hex);
+
+        const cleanHex = (hex) => hex.startsWith('0x') ? hex.slice(2) : hex;
+
+        const PK = ristretto255.Point.fromHex(cleanHex(pkHex));
+        const SumC1 = ristretto255.Point.fromHex(cleanHex(sumC1Hex));
+        const SumC2 = ristretto255.Point.fromHex(cleanHex(sumC2Hex));
 
         const A = ristretto255.Point.fromHex(proof.a);
         const B = ristretto255.Point.fromHex(proof.b);

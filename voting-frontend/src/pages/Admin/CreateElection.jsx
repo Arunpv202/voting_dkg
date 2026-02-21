@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
+import useAuthStore from "../../store/useAuthStore";
 import {
   ArrowLeft,
   PlusCircle,
@@ -12,8 +13,8 @@ import {
 
 export default function CreateElection() {
   const navigate = useNavigate();
+  const { username, token } = useAuthStore();
   const [formData, setFormData] = useState({
-    creator_name: "",
     election_name: "",
     election_id: "",
   });
@@ -24,14 +25,20 @@ export default function CreateElection() {
   };
 
   const handleNext = async () => {
+    if (!username) {
+      alert("You must be logged in to create an election.");
+      return;
+    }
     setLoading(true);
     try {
-      const wallet_address = localStorage.getItem("wallet");
-      const payload = { ...formData, wallet_address };
+      const payload = { ...formData }; // creator_name is extracted from token on backend
 
-      const response = await fetch("http://localhost:4000/api/elections", {
+      const response = await fetch("http://localhost:5000/api/elections", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
         body: JSON.stringify(payload),
       });
 
@@ -86,21 +93,6 @@ export default function CreateElection() {
 
           {/* Form Fields */}
           <div className="space-y-6">
-            {/* CREATOR NAME */}
-            <div className="group">
-              <label className="block text-xs font-bold uppercase tracking-[0.2em] text-gray-500 mb-2 ml-1">Creator Name</label>
-              <div className="relative">
-                <User className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600 group-focus-within:text-indigo-400 transition-colors" size={20} />
-                <input
-                  type="text"
-                  name="creator_name"
-                  value={formData.creator_name}
-                  onChange={handleChange}
-                  placeholder="Enter your name"
-                  className="w-full bg-black/40 border border-white/10 rounded-xl py-4 pl-12 pr-4 outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/20 transition-all placeholder:text-gray-700 font-medium"
-                />
-              </div>
-            </div>
 
             {/* ELECTION NAME */}
             <div className="group">
@@ -135,6 +127,7 @@ export default function CreateElection() {
             </div>
           </div>
 
+
           {/* Action Button */}
           <button
             onClick={handleNext}
@@ -154,7 +147,7 @@ export default function CreateElection() {
         <p className="mt-8 text-center text-gray-600 text-[10px] uppercase tracking-[0.3em] font-bold">
           Step 1 of 2: Initialization
         </p>
-      </motion.div>
-    </div>
+      </motion.div >
+    </div >
   );
 }

@@ -13,10 +13,6 @@ module.exports = (sequelize, DataTypes) => {
             type: DataTypes.STRING,
             allowNull: false
         },
-        full_name: {
-            type: DataTypes.STRING,
-            allowNull: true
-        },
         voter_id: {
             type: DataTypes.STRING,
             allowNull: true

@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from "framer-motion";
+import CryptoJS from "crypto-js";
 import { ristretto255 } from '@noble/curves/ed25519.js';
-import { initDB } from '../../../utils/zkStorage';
+import { initDB, encryptData } from '../../../utils/zkStorage';
 import useAuthStore from '../../../store/useAuthStore';
+import { X, KeyRound, ArrowRight, ShieldCheck, Lock } from "lucide-react";
 
 // Helper for hex conversion
 function bytesToHex(bytes) {
@@ -11,24 +14,33 @@ function bytesToHex(bytes) {
 const TIMER_DURATION = 60; // 1 minute countdown for visual effect
 
 export default function Round2({ electionId, authorityId, dkgState, refresh }) {
-    const { walletAddress } = useAuthStore();
+    const { username, token } = useAuthStore();
     const [status, setStatus] = useState('pending'); // pending, computing, submitted, completed_wait
     const [peers, setPeers] = useState([]);
     const [mySecret, setMySecret] = useState(null);
     const [timeLeft, setTimeLeft] = useState(TIMER_DURATION);
     const [finalStatus, setFinalStatus] = useState(null); // 'done' if user finalized
 
+    // Password Protection State
+    const [showPasswordModal, setShowPasswordModal] = useState(false);
+    const [modalPassword, setModalPassword] = useState("");
+    const [tempFinalShare, setTempFinalShare] = useState(null);
+
     // Load Peers and My Secret
     useEffect(() => {
         const load = async () => {
-            if (!walletAddress) return;
+            if (!username) return;
 
             // 1. Fetch Round 2 Data (My ID + Peers)
             try {
-                const res = await fetch('http://localhost:4000/api/dkg/round2/init', {
+                const res = await fetch('http://localhost:5000/api/dkg/round2/init', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ election_id: electionId, wallet_address: walletAddress })
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    credentials: 'include',
+                    body: JSON.stringify({ election_id: electionId, username: username })
                 });
 
                 if (res.ok) {
@@ -52,7 +64,7 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
             try {
                 const db = await initDB();
                 // Round 1 Secret (Matches Round1.jsx format)
-                const secretKey = `auth_${electionId}_${walletAddress}`;
+                const secretKey = `auth_${electionId}_${username}`;
                 const secretRecord = await db.get('secrets', secretKey);
 
                 if (secretRecord && secretRecord.secret_scalar) {
@@ -62,7 +74,7 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
                 }
 
                 // Check for FINAL Secret (to disable button if already done)
-                const finalKey = `auth_FINAL_${electionId}_${walletAddress}`;
+                const finalKey = `auth_FINAL_${electionId}_${username}`;
                 const finalRecord = await db.get('secrets', finalKey);
                 if (finalRecord) {
                     console.log("Final secret already computed.");
@@ -74,7 +86,7 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
             }
         };
         load();
-    }, [electionId, walletAddress]);
+    }, [electionId, username, token]);
 
     // Timer
     useEffect(() => {
@@ -139,7 +151,7 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
                 // Persist self-share separately
                 if (String(target.authority_id) === String(authorityId)) {
                     await db.put('secrets', {
-                        storage_key: `auth_SELF_${electionId}_${walletAddress}`,
+                        storage_key: `auth_SELF_${electionId}_${username}`,
                         election_id: electionId,
                         share_scalar: shareScalar.toString(16),
                         created_at: new Date().toISOString()
@@ -148,7 +160,11 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
 
                 // Encrypt with Shared Key (Scalar Masking)
                 // Shared Point = Target PK * My Secret
-                const targetPoint = ristretto255.Point.fromHex(target.pk);
+                let cleanPk = target.pk;
+                if (cleanPk.startsWith('0x')) cleanPk = cleanPk.slice(2);
+                console.log(`Processing PK for auth ${target.authority_id}:`, cleanPk);
+
+                const targetPoint = ristretto255.Point.fromHex(cleanPk);
                 const sharedPoint = targetPoint.multiply(BigInt('0x' + mySecret));
 
                 // Derive Mask: Hash(SharedPoint) -> scalar
@@ -175,14 +191,18 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
             // const walletAddress = localStorage.getItem('wallet'); // Using store now
             const payload = {
                 election_id: electionId,
-                wallet_address: walletAddress,
+                username: username,
                 commitments: commitments, // VSS Requires full vector
                 shares: encryptedShares
             };
 
-            const res = await fetch('http://localhost:4000/api/dkg/round2/submit', {
+            const res = await fetch('http://localhost:5000/api/dkg/round2/submit', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                credentials: 'include',
                 body: JSON.stringify(payload)
             });
 
@@ -204,7 +224,7 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
 
     // Calculate My Secret (Finalize)
     const handleCalculateSecret = async () => {
-        if (dkgState?.status !== 'completed') {
+        if (dkgState?.status !== 'completed' && !dkgState?.allRound2Done) {
             alert("DKG Protocol is not yet finalized. Please wait for the Admin to verify all submissions and click Finalize.");
             return;
         }
@@ -218,7 +238,10 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
                 return;
             }
 
-            const res = await fetch(`http://localhost:4000/api/dkg/shares/${electionId}/${authorityId}`);
+            const res = await fetch(`http://localhost:5000/api/dkg/shares/${electionId}/${authorityId}`, {
+                headers: { 'Authorization': `Bearer ${token}` },
+                credentials: 'include'
+            });
             if (!res.ok) throw new Error("Failed to fetch shares");
 
             const { shares } = await res.json();
@@ -226,21 +249,20 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
 
             let finalShare = BigInt(0);
 
-            // We need to look up senders. Peers list only has others.
-            // We must add ourselves to look up our own self-share.
-            const myPkPoint = ristretto255.Point.BASE.multiply(BigInt('0x' + mySecret));
-            const myPkHex = myPkPoint.toHex();
-            const mySelfObj = { authority_id: authorityId, pk: myPkHex };
+            // [UPDATE] We now rely on the enriched share data from the API
+            // which includes sender_pk and sender_commitment from the blockchain.
 
-            const allLookups = [...peers, mySelfObj];
+            // Helper to sanitize hex
+            const cleanHex = (hex) => {
+                let h = hex;
+                if (h.startsWith('0x')) h = h.slice(2);
+                if (h.length % 2 !== 0) h = '0' + h;
+                return h;
+            };
 
             for (const item of shares) {
-                // Find Sender (from embedded data or lookup)
-                let sender = allLookups.find(p => String(p.authority_id) === String(item.from_authority_id));
-
-                // Construct a composite sender object using freshest data from share item if available
-                const validCommitment = item.sender_commitment || sender?.commitment;
-                const validPk = item.sender_pk || sender?.pk;
+                const validCommitment = item.sender_commitment;
+                const validPk = item.sender_pk;
 
                 if (!validPk) {
                     console.warn(`Sender PK not found for ${item.from_authority_id}`);
@@ -249,7 +271,9 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
 
                 // Decrypt
                 // Shared Key = Sender PK * My Secret
-                const senderPoint = ristretto255.Point.fromHex(validPk);
+                // Clean input PK
+                const cleanPk = cleanHex(validPk);
+                const senderPoint = ristretto255.Point.fromHex(cleanPk);
                 const mySecretBI = BigInt('0x' + mySecret);
                 const sharedPoint = senderPoint.multiply(mySecretBI);
 
@@ -263,7 +287,8 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
 
                 // Decrypt: (Encrypted - Mask) % L
                 // Handle negative modulo correctly
-                const encryptedVal = BigInt('0x' + item.encrypted_share);
+                const cleanEncryptedShare = cleanHex(item.encrypted_share);
+                const encryptedVal = BigInt('0x' + cleanEncryptedShare);
                 let decryptedVal = (encryptedVal - mask) % L;
                 if (decryptedVal < 0n) decryptedVal += L;
 
@@ -279,7 +304,8 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
 
                             // Compute RHS = sum( C_k * i^k )
                             for (let k = 0; k < commitments.length; k++) {
-                                const C_k = ristretto255.Point.fromHex(commitments[k]);
+                                const cleanC = cleanHex(commitments[k]);
+                                const C_k = ristretto255.Point.fromHex(cleanC);
                                 let i_k = BigInt(1);
                                 if (k > 0) i_k = i ** BigInt(k);
 
@@ -312,19 +338,49 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
                 finalShare = (finalShare + decryptedVal) % L;
             }
 
-            // Store Final Share
-            await db.put('secrets', {
-                storage_key: `auth_FINAL_${electionId}_${walletAddress}`,
-                election_id: electionId,
-                secret_scalar: finalShare.toString(16),
-                created_at: new Date().toISOString()
-            });
+            // Store Final Share logic moved to password confirmation
+            // await db.put('secrets', ...); 
 
-            setFinalStatus('done');
+            setTempFinalShare(finalShare.toString(16));
+            setShowPasswordModal(true);
 
         } catch (e) {
             console.error("Error in handleCalculateSecret", e);
             alert("Calculation failed: " + e.message);
+        }
+    };
+
+    // Confirm Storage with Password
+    const handleConfirmStorage = async () => {
+        if (!modalPassword) { alert("Password required"); return; }
+        try {
+            // 1. Derive Key
+            const saltInput = `${username}-${electionId}-VOTING_APP_SCURE_SALT`;
+            const encryptionKey = CryptoJS.PBKDF2(modalPassword, saltInput, {
+                keySize: 256 / 32,
+                iterations: 10000
+            }).toString();
+
+            // 2. Encrypt The Secret
+            const encryptedVal = encryptData(tempFinalShare, encryptionKey);
+
+            // 3. Store
+            const db = await initDB();
+            await db.put('secrets', {
+                storage_key: `auth_FINAL_${electionId}_${username}`,
+                election_id: electionId,
+                encrypted_secret_scalar: encryptedVal, // Storing ENCRYPTED now
+                created_at: new Date().toISOString()
+            });
+
+            setFinalStatus('done');
+            setShowPasswordModal(false);
+            setModalPassword("");
+            setTempFinalShare(null);
+
+        } catch (e) {
+            console.error("Encryption failed", e);
+            alert("Failed to encrypt and store: " + e.message);
         }
     };
 
@@ -333,11 +389,11 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
         const loadSecrets = async () => {
             try {
                 const db = await initDB();
-                const round1Key = `auth_${electionId}_${walletAddress}`;
+                const round1Key = `auth_${electionId}_${username}`;
                 const round1Record = await db.get('secrets', round1Key);
                 if (round1Record) setMySecret(round1Record.secret_scalar);
 
-                const finalKey = `auth_FINAL_${electionId}_${walletAddress}`;
+                const finalKey = `auth_FINAL_${electionId}_${username}`;
                 const finalRecord = await db.get('secrets', finalKey);
                 if (finalRecord) setFinalStatus('done');
             } catch (e) {
@@ -345,7 +401,7 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
             }
         };
         loadSecrets();
-    }, [electionId, walletAddress]);
+    }, [electionId, username]);
 
     return (
         <div className="text-center">
@@ -368,21 +424,21 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
 
             {status === 'computing' && <p className="text-purple-400 animate-pulse font-mono">Computing Polynomials & Encrypting...</p>}
 
-            {(status === 'submitted' || dkgState?.status === 'completed') && (
+            {(status === 'submitted' || dkgState?.status === 'completed' || dkgState?.allRound2Done) && finalStatus !== 'done' && (
                 <div className="mt-8 animate-slideUp">
                     <div className="flex flex-col md:flex-row gap-4 items-center justify-between bg-slate-900/50 p-4 rounded-xl border border-white/5">
                         <div className="text-left">
                             <h4 className="text-blue-300 font-bold mb-1">Finalize Calculation</h4>
                             <p className="text-gray-400 text-xs">
-                                {dkgState?.status === 'completed'
-                                    ? "Protocol is finalized. Safe to compute."
+                                {dkgState?.status === 'completed' || dkgState?.allRound2Done
+                                    ? "All authorities submitted. Safe to compute."
                                     : "Warning: Calculate only after ALL authorities have submitted."}
                             </p>
                         </div>
                         <button
                             onClick={handleCalculateSecret}
-                            disabled={dkgState?.status !== 'completed'}
-                            className={`px-6 py-3 font-bold rounded-xl shadow-lg transition-all transform ${dkgState?.status === 'completed'
+                            disabled={!dkgState?.allRound2Done && dkgState?.status !== 'completed'}
+                            className={`px-6 py-3 font-bold rounded-xl shadow-lg transition-all transform ${dkgState?.status === 'completed' || dkgState?.allRound2Done
                                 ? "bg-blue-600 hover:bg-blue-500 text-white shadow-blue-600/20 hover:scale-105"
                                 : "bg-gray-700 text-gray-500 cursor-not-allowed opacity-50 border border-white/5"
                                 }`}
@@ -402,9 +458,62 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
             {finalStatus === 'done' && (
                 <div className="mt-6 bg-blue-500/10 p-6 rounded-xl border border-blue-500/20 inline-block">
                     <p className="text-blue-400 font-bold text-xl">Secret Calculated & Stored</p>
-                    <p className="text-gray-400 text-sm mt-2">You are ready for the election.</p>
+                    <p className="text-gray-400 text-sm mt-2">Your share is encrypted and saved securely.</p>
                 </div>
             )}
+
+            {/* Password Modal */}
+            <AnimatePresence>
+                {showPasswordModal && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/90 backdrop-blur-md">
+                        <motion.div
+                            initial={{ scale: 0.9, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.9, opacity: 0 }}
+                            className="bg-slate-900 border border-white/10 p-10 rounded-[2.5rem] max-w-md w-full relative shadow-2xl"
+                        >
+                            <button
+                                onClick={() => setShowPasswordModal(false)}
+                                className="absolute top-6 right-6 text-gray-500 hover:text-white transition-colors p-2 hover:bg-white/10 rounded-full"
+                            >
+                                <X size={24} />
+                            </button>
+
+                            <div className="text-center mb-8">
+                                <div className="w-20 h-20 bg-indigo-500/20 text-indigo-400 rounded-full flex items-center justify-center mx-auto mb-6 border border-indigo-500/30 shadow-lg shadow-indigo-500/20">
+                                    <Lock size={40} />
+                                </div>
+                                <h3 className="text-2xl font-bold mb-3 text-white">Protect Your Secret</h3>
+                                <p className="text-gray-400 text-sm leading-relaxed px-2">
+                                    Enter a secure password to encrypt your final DKG share. <br />
+                                    <strong>You must remember this password to sign/decrypt later.</strong>
+                                </p>
+                            </div>
+
+                            <div className="mb-8 relative group">
+                                <KeyRound className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 group-focus-within:text-indigo-400 transition-colors" size={20} />
+                                <input
+                                    type="password"
+                                    autoFocus
+                                    className="w-full bg-black/40 border border-white/20 rounded-xl py-4 pl-12 pr-4 text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/50 transition-all font-mono text-lg placeholder:text-gray-700"
+                                    placeholder="Encryption Password"
+                                    value={modalPassword}
+                                    onChange={(e) => setModalPassword(e.target.value)}
+                                    onKeyDown={(e) => e.key === 'Enter' && handleConfirmStorage()}
+                                />
+                            </div>
+
+                            <button
+                                onClick={handleConfirmStorage}
+                                className="w-full py-4 bg-indigo-600 hover:bg-indigo-500 rounded-xl font-bold text-lg transition-colors shadow-lg shadow-indigo-500/20 flex items-center justify-center gap-2"
+                            >
+                                <span>Encrypt & Save</span>
+                                <ArrowRight size={20} />
+                            </button>
+                        </motion.div>
+                    </div>
+                )}
+            </AnimatePresence>
         </div>
     );
 }

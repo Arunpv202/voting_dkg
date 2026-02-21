@@ -12,7 +12,9 @@ async function clearDatabase() {
             'RegistrationToken',
             'Candidate',
             'Wallet',
-            'Election'
+            'Election',
+            'ElectionVoter',
+            'decryptionShare'
         ];
 
         for (const modelName of models) {

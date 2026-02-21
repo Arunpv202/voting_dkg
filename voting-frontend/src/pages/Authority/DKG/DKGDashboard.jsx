@@ -8,7 +8,7 @@ import useAuthStore from '../../../store/useAuthStore';
 
 export default function DKGDashboard() {
     const { electionId } = useParams();
-    const { walletAddress, role } = useAuthStore();
+    const { username, role, token } = useAuthStore();
     const navigate = useNavigate();
     const [status, setStatus] = useState('loading');
     const [dkgState, setDkgState] = useState(null);
@@ -18,7 +18,7 @@ export default function DKGDashboard() {
     const fetchStatus = async () => {
         if (!electionId) return;
         try {
-            const res = await fetch(`http://localhost:4000/api/dkg/status/${electionId}`);
+            const res = await fetch(`http://localhost:5000/api/dkg/status/${electionId}`);
             if (res.ok) {
                 const data = await res.json();
                 setStatus(data.status);
@@ -34,15 +34,30 @@ export default function DKGDashboard() {
 
     // Auto-fetch Authority ID for Round 2 usage
     const fetchMyAuthorityId = async () => {
-        if (!walletAddress || !electionId) return;
+        if (!username || !electionId || !token) return;
         try {
-            const res = await fetch(`http://localhost:4000/api/dkg/authorities/${electionId}`);
+            const res = await fetch(`http://localhost:5000/api/dkg/authorities/${electionId}`, {
+                method: 'GET',
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                },
+                credentials: 'include'
+            });
             if (res.ok) {
                 const data = await res.json();
-                // Find me
-                const me = data.authorities.find(a => a.wallet_address.toLowerCase() === walletAddress.toLowerCase());
-                if (me) {
-                    setDerivedAuthorityId(me.authority_id);
+
+                // 1. Prioritize Backend's identification of "Me"
+                let myAuthId = data.my_authority_id;
+
+                // 2. Fallback to username matching
+                if (!myAuthId) {
+                    const me = data.authorities.find(a => a.username === username);
+                    if (me) myAuthId = me.authority_id;
+                }
+
+                if (myAuthId) {
+                    setDerivedAuthorityId(myAuthId);
                 }
             }
         } catch (e) {
@@ -60,10 +75,10 @@ export default function DKGDashboard() {
         }, 3000);
         return () => clearInterval(interval);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [electionId, walletAddress]);
+    }, [electionId, username, token]);
 
     const handleRound1Click = () => {
-        if (status === 'setup' || status === 'round1' || status === 'round2' || status === 'completed') {
+        if (status === 'setup' || status === 'setup_completed' || status === 'round1' || status === 'round2' || status === 'completed') {
             setView('round1');
         } else {
             alert('Round 1 is not active yet.');
@@ -93,7 +108,7 @@ export default function DKGDashboard() {
         setView('buttons');
     };
 
-    const isRound1Active = status === 'round1' || status === 'setup';
+    const isRound1Active = status === 'round1' || status === 'setup' || status === 'setup_completed';
     const isRound2Active = status === 'round2' || status === 'completed';
 
     if (status === 'loading') return <div className="p-10 text-white">Loading DKG Status...</div>;
@@ -196,7 +211,7 @@ export default function DKGDashboard() {
 
                             {view === 'admin' && role === 'admin' && (
                                 <div className="animate-slideDown">
-                                    <AdminDKGPanel electionId={electionId} />
+                                    <AdminDKGPanel electionId={electionId} onRefresh={fetchStatus} />
                                 </div>
                             )}
 

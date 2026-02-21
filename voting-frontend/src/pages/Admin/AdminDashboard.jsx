@@ -10,9 +10,12 @@ import {
   Key
 } from "lucide-react";
 
+import useAuthStore from "../../store/useAuthStore";
+
 export default function AdminDashboard() {
   const navigate = useNavigate();
-  const walletAddress = localStorage.getItem("wallet") || "0x742d...44e";
+  const { username } = useAuthStore();
+  const displayUser = username || localStorage.getItem("username") || "Admin";
 
   return (
     <div className="min-h-screen bg-[#020617] text-white flex flex-col items-center justify-center p-6 relative overflow-hidden font-sans">
@@ -33,7 +36,7 @@ export default function AdminDashboard() {
         <div className="flex items-center gap-4">
           <div className="bg-white/5 border border-white/10 px-4 py-1.5 rounded-full flex items-center gap-2 backdrop-blur-md">
             <Database size={14} className="text-indigo-400" />
-            <span className="text-[10px] font-mono text-gray-400">{walletAddress}</span>
+            <span className="text-[10px] font-mono text-gray-400">{displayUser}</span>
           </div>
           <button
             onClick={() => navigate("/")}

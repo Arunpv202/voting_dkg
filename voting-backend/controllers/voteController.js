@@ -36,15 +36,27 @@ exports.castVote = async (req, res) => {
         }
         console.log(`[Vote] Validated election existence: ${election.election_name}`);
 
-        const now = new Date();
-        const endTime = new Date(election.end_time);
+        const blockchainService = require('../utils/blockchainService');
+        const bcDetails = await blockchainService.getElectionDetails(election_id);
 
-        if (now > endTime) {
-            console.warn(`[Vote] Attempt to vote after election ended. Now: ${now}, End: ${endTime}`);
+        if (!bcDetails || !bcDetails.initialized) {
+            return res.status(404).json({ success: false, message: "Election not found on blockchain" });
+        }
+
+        const nowSec = Math.floor(Date.now() / 1000);
+        const startUnix = Number(bcDetails.startTime);
+        const endUnix = Number(bcDetails.endTime);
+
+        if (nowSec < startUnix) {
+            return res.status(403).json({ success: false, message: "Election has not started yet." });
+        }
+
+        if (nowSec > endUnix) {
+            console.warn(`[Vote] Attempt to vote after election ended. Now: ${new Date(nowSec * 1000)}, End: ${new Date(endUnix * 1000)}`);
             return res.status(403).json({ success: false, message: "Election has ended. Voting is closed." });
         }
 
-        if (election.status === 'completed') {
+        if (bcDetails.completed) {
             return res.status(403).json({ success: false, message: "Election voting is completed." });
         }
 
@@ -87,12 +99,13 @@ exports.castVote = async (req, res) => {
         const signalNullifier = publicSignals[1];
         const signalElectionId = publicSignals[2];
 
-        // 1. Verify Merkle Root matches DB
-        // DB stores "0x..." Hex. Signal is Decimal String.
-        const dbRootBigInt = BigInt(election.merkle_root);
+        // 1. Verify Merkle Root matches Blockchain Root
+        // DB might store "0x..." Hex, but we now pull RegistrationMerkleRoot from the smart contract
+        const validRootSrc = bcDetails.registrationMerkleRoot || '0x';
+        const dbRootBigInt = BigInt(validRootSrc);
         if (signalRoot !== dbRootBigInt.toString()) {
             console.error(`[Vote] SECURITY ALARM: Merkle Root Mismatch!`);
-            console.error(`  Expected (DB): ${dbRootBigInt.toString()}`);
+            console.error(`  Expected (Blockchain): ${dbRootBigInt.toString()}`);
             console.error(`  Received (Proof): ${signalRoot}`);
             return res.status(400).json({ success: false, message: "Invalid Merkle Root (Stale or Fake Tree)" });
         }
@@ -134,7 +147,9 @@ exports.castVote = async (req, res) => {
 
         const zkUtils = require('../utils/zkProofs');
         const { ristretto255 } = require('@noble/curves/ed25519.js');
-        const electionPK = election.ElectionCrypto ? election.ElectionCrypto.election_pk : null;
+        const electionPK = bcDetails.electionPublicKey && bcDetails.electionPublicKey !== '0x'
+            ? bcDetails.electionPublicKey
+            : (election.ElectionCrypto ? election.ElectionCrypto.election_pk : null);
 
         if (!electionPK) {
             console.error(`[Vote] CRITICAL: Election Public Key not found for ${election_id}`);
@@ -197,6 +212,15 @@ exports.castVote = async (req, res) => {
             c1: encryptedVote.c1, // stored as JSON array of strings
             c2: encryptedVote.c2
         });
+
+        // 6. Submit to Blockchain
+        const { ethers } = require('ethers');
+
+        // Calculate a hash from c1 and c2 array elements
+        const combinedString = encryptedVote.c1.join('') + encryptedVote.c2.join('');
+        const encryptedVotehash = ethers.keccak256(ethers.toUtf8Bytes(combinedString));
+
+        await blockchainService.submitVoteOnChain(election_id, nullifier, encryptedVotehash);
 
         console.log(`[Vote] Vote cast successfully for election: ${election_id}`);
         res.json({ success: true, message: "Vote cast successfully" });

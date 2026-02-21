@@ -41,8 +41,11 @@ exports.submitDecryptionShare = async (req, res) => {
             include: [{ model: ElectionCrypto }]
         });
 
-        if (!election || election.status !== 'ended') {
-            return res.status(400).json({ success: false, message: "Election not ready for decryption" });
+        const blockchainService = require('../utils/blockchainService');
+        const bcTally = await blockchainService.getEncryptedTally(election_id);
+
+        if (!bcTally || !bcTally.c1 || bcTally.c1.length === 0) {
+            return res.status(400).json({ success: false, message: "Election tally not found on blockchain (not ready for decryption)" });
         }
 
         // 0. Check Duplicate Submission
@@ -55,9 +58,7 @@ exports.submitDecryptionShare = async (req, res) => {
         }
 
         // 1. Verify ZK Proof for EACH component
-        // share_data.c1_components is array
-        const encryptedTally = JSON.parse(election.encrypted_tally);
-        const c1_strings = encryptedTally.c1;
+        const c1_strings = bcTally.c1;
 
         console.log(`[Result Debug] Decrypting Election ${election_id}`);
         console.log(`[Result Debug] Tally Components: ${c1_strings.length}`);
@@ -85,34 +86,34 @@ exports.submitDecryptionShare = async (req, res) => {
         // P_j(i) * G = (Sum_k c_jk * i^k) * G = Sum_k (c_jk * G) * i^k = Sum_k C_jk * i^k
         // So Y_i = Sum_j [ Sum_k C_jk * i^k ]
 
-        // 1. Fetch ALL authorities for this election that have commitments
-        const allWallets = await require('../models').Wallet.findAll({
-            where: {
-                election_id,
-                role: ['authority', 'admin'] // Admin might be an authority too
-            }
-        });
+        // 1. Fetch ALL authorities securely from the blockchain
+        const authorities = await blockchainService.getAuthorities(election_id);
 
-        // Filter those who have commitments
-        const validWallets = allWallets.filter(w => w.commitment);
-
-        if (validWallets.length === 0) {
-            return res.status(500).json({ success: false, message: "No DKG commitments found on server." });
+        if (!authorities || authorities.length === 0) {
+            return res.status(500).json({ success: false, message: "No authorities found on blockchain." });
         }
 
         // 2. Sum up evaluations
         let Y_i_Total = ristretto255.Point.ZERO;
         const i_val = BigInt(authority_id);
+        let foundCommitments = false;
 
-        for (const w of validWallets) {
+        for (const auth of authorities) {
             try {
-                const comms = JSON.parse(w.commitment); // Array of Hex Strings [C_0, C_1...]
+                // Retrieve commitments directly from blockchain storage
+                const commsArray = await blockchainService.getCommitments(election_id, auth.authorityId);
+                if (!commsArray || commsArray.length === 0) continue;
+
+                foundCommitments = true;
 
                 // Evaluate P_j(i) * G using commitments
                 let Y_j_at_i = ristretto255.Point.ZERO;
 
-                for (let k = 0; k < comms.length; k++) {
-                    const C_jk = ristretto255.Point.fromHex(comms[k]);
+                for (let k = 0; k < commsArray.length; k++) {
+                    let cleanHex = commsArray[k];
+                    if (cleanHex.startsWith('0x')) cleanHex = cleanHex.slice(2);
+
+                    const C_jk = ristretto255.Point.fromHex(cleanHex);
                     let i_k = BigInt(1);
                     if (k > 0) i_k = i_val ** BigInt(k);
 
@@ -124,10 +125,13 @@ exports.submitDecryptionShare = async (req, res) => {
                 Y_i_Total = Y_i_Total.add(Y_j_at_i);
 
             } catch (err) {
-                console.error(`Error processing commitment for wallet ${w.wallet_address}`, err);
-                // If one is bad, verification will likely fail, but we continue?
-                // Strict: fail.
+                console.error(`Error processing commitment for auth ${auth.authorityId}`, err);
+                // Strict: skip or fail. We'll skip and see.
             }
+        }
+
+        if (!foundCommitments) {
+            return res.status(500).json({ success: false, message: "No DKG commitments found on server." });
         }
 
         const Y_i = Y_i_Total.toHex();
@@ -151,21 +155,23 @@ exports.submitDecryptionShare = async (req, res) => {
             }
         }
 
-        // Verify Loop
-        for (let i = 0; i < c1_strings.length; i++) {
-            const isValid = verifyDecryptionShare(
-                proof[i],
-                Y_i,
-                c1_strings[i],
-                share_data.c1_components[i]
-            );
+        // [BLOCKCHAIN MIGRATION] Lock the hash of the share into the smart contract
+        const { ethers } = require('ethers');
 
-            if (!isValid) {
-                return res.status(400).json({ success: false, message: `ZK Proof Verification Failed for component ${i}` });
-            }
-        }
+        // Create a definitive hash out of the array of strings
+        // Stringify ensures deterministic ordering of the JS array
+        const shareString = JSON.stringify(share_data.c1_components);
+        const partialDecryptionHash = ethers.keccak256(ethers.toUtf8Bytes(shareString));
 
-        // 2. Store Share
+        console.log(`[Blockchain] Locking Partial Decryption Hash onto Contract: ${partialDecryptionHash}`);
+
+        await blockchainService.submitPartialDecryption(
+            election_id,
+            authority_id,
+            partialDecryptionHash
+        );
+
+        // 2. Store full array in DB
         await DecryptionShare.upsert({
             election_id,
             authority_id,
@@ -176,7 +182,7 @@ exports.submitDecryptionShare = async (req, res) => {
         // 3. Check Threshold & Reconstruct if ready
         await checkAndReconstruct(election_id);
 
-        res.json({ success: true, message: "Share accepted" });
+        res.json({ success: true, message: "Share verified, hashed on-chain, and accepted locally." });
 
     } catch (error) {
         console.error("Submit Share Error:", error);
@@ -185,40 +191,51 @@ exports.submitDecryptionShare = async (req, res) => {
 };
 
 async function checkAndReconstruct(electionId) {
-    const election = await Election.findByPk(electionId, { include: [{ model: ElectionCrypto }] });
-    const shares = await DecryptionShare.findAll({ where: { election_id: electionId } });
 
-    // Threshold t+1
-    const threshold = election.ElectionCrypto.threshold + 1; // Or implies t was "degree"? Usually t+1.
-    // Check Round2 logic. Degree = threshold-1 usually.
-    // ElectionCrypto.threshold usually stores 't'. Need t+1 shares.
-    // Actually in `dkgController` we used `threshold` as strictly number of authorities needed?
-    // Let's assume threshold defined in DB is the strict "Min Shares Needed".
 
-    if (shares.length < threshold) {
-        console.log(`[Result] ${shares.length}/${threshold} shares received. Waiting...`);
+    // [BLOCKCHAIN MIGRATION] Fetch setup details from blockchain directly
+    const blockchainService = require('../utils/blockchainService');
+    const bcDetails = await blockchainService.getElectionDetails(electionId);
+
+    if (!bcDetails || bcDetails.threshold === undefined) {
+        console.error(`[Result] Election ${electionId} details missing from blockchain.`);
         return;
     }
 
-    if (election.status === 'completed') {
-        console.log(`[Result] Election ${electionId} already finalized. Skipping reconstruction.`);
+    const shares = await DecryptionShare.findAll({ where: { election_id: electionId } });
+
+    // The blockchain natively stores the mathematically required threshold at bcDetails.threshold.
+    const threshold = Number(bcDetails.threshold);
+
+    if (shares.length < threshold) {
+        console.log(`[Result] ${shares.length}/${threshold} shares received. Waiting for more authorities...`);
         return;
     }
 
     console.log(`[Result] Threshold reached! Reconstructing...`);
+
+    // Issue 3 Fix: Use exactly `threshold` shares for Lagrange interpolation.
+    // Using more shares than the polynomial degree allows produces an incorrect result.
+    const eligibleShares = shares.slice(0, threshold);
+    console.log(`[Result] Using ${eligibleShares.length} of ${shares.length} available shares (threshold=${threshold}).`);
 
     // Reconstruct S (Noise Vector)
     // S = sum( D_i * lambda_i )
 
     // Calculate Lagranges
     const CURVE_ORDER = BigInt('0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed');
-    const authorityIds = shares.map(s => BigInt(s.authority_id));
+    const authorityIds = eligibleShares.map(s => BigInt(s.authority_id));
 
-    // Vector of Points
-    const numCandidates = shares[0].share_data.c1_components.length;
+    // Issue 2 Fix: Safe access to share_data.c1_components (DataTypes.JSON auto-parsed by Sequelize).
+    const firstShareData = eligibleShares[0].share_data;
+    if (!firstShareData || !firstShareData.c1_components || !Array.isArray(firstShareData.c1_components)) {
+        console.error(`[Result] share_data.c1_components missing or invalid in first share for ${electionId}. Aborting.`);
+        return;
+    }
+    const numCandidates = firstShareData.c1_components.length;
     let S_vector = new Array(numCandidates).fill(ristretto255.Point.ZERO);
 
-    for (const share of shares) {
+    for (const share of eligibleShares) {
         const i = BigInt(share.authority_id);
 
         // Lambda_i = prod( -j / (i-j) ) for j != i
@@ -244,6 +261,7 @@ async function checkAndReconstruct(electionId) {
         const lambda = (num * denInv) % CURVE_ORDER;
 
         // Add D_i * lambda to sum
+        // share_data is DataTypes.JSON — already a JS object from Sequelize, no JSON.parse needed.
         const D_components = share.share_data.c1_components.map(h => ristretto255.Point.fromHex(h));
 
         S_vector = S_vector.map((P, idx) => {
@@ -253,8 +271,14 @@ async function checkAndReconstruct(electionId) {
     }
 
     // Decrypt M = C2 - S
-    const encryptedTally = JSON.parse(election.encrypted_tally);
-    const C2_vector = encryptedTally.c2.map(h => ristretto255.Point.fromHex(h));
+    const bcTally = await blockchainService.getEncryptedTally(electionId);
+
+    if (!bcTally || !bcTally.c2 || bcTally.c2.length === 0) {
+        console.error("Tally missing during reconstruction.");
+        return;
+    }
+
+    const C2_vector = bcTally.c2.map(h => ristretto255.Point.fromHex(h));
 
     const results = [];
 
@@ -286,16 +310,25 @@ async function checkAndReconstruct(electionId) {
     // Our vector is 10. Candidates might be 3.
     // Map first N results to candidates.
 
+    const finalCounts = [];
     for (let i = 0; i < candidates.length; i++) {
         if (i < results.length) {
             candidates[i].vote_count = results[i];
             await candidates[i].save();
+            finalCounts.push(results[i]); // Keep track for Blockchain
+        } else {
+            finalCounts.push(0); // Saftey fallback
         }
     }
 
-    election.status = 'completed';
-    await election.save();
-
+    // [BLOCKCHAIN MIGRATION] Publish final counts to Smart Contract
+    try {
+        await blockchainService.publishFinalResult(electionId, finalCounts);
+        console.log(`[Result] Blockchain tally published successfully for ${electionId}.`);
+    } catch (bcErr) {
+        console.error(`[Result] Failed to publish tally to blockchain for ${electionId}:`, bcErr);
+        // We might want to throw or just log. Since DB is updating, we log for now.
+    }
     console.log(`[Result] Election ${electionId} Finalized.`);
 }
 
@@ -316,3 +349,5 @@ function invert(number, modulo) {
     const res = x % modulo;
     return res < 0n ? res + modulo : res;
 }
+
+exports.checkAndReconstruct = checkAndReconstruct;

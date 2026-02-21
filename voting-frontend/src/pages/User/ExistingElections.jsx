@@ -19,7 +19,7 @@ import { useEffect } from "react";
 export default function ExistingElections() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("ongoing");
-  const { walletAddress } = useAuthStore();
+  const { username, token } = useAuthStore();
   const [elections, setElections] = useState({
     ongoing: [],
     upcoming: [],
@@ -29,9 +29,14 @@ export default function ExistingElections() {
 
   useEffect(() => {
     const fetchElections = async () => {
-      if (!walletAddress) return;
+      if (!username) return;
       try {
-        const res = await fetch(`http://localhost:4000/api/elections/participating/${walletAddress}`);
+        const res = await fetch(`http://localhost:5000/api/elections/participating/${username}`, {
+          headers: {
+            'Authorization': `Bearer ${useAuthStore.getState().token}`
+          }
+        });
+
         if (res.ok) {
           const data = await res.json();
           const now = new Date();
@@ -44,6 +49,14 @@ export default function ExistingElections() {
             const start = new Date(e.start_time);
             const end = new Date(e.end_time);
 
+            // Use backend status if available, fallback to time calc
+            let status = e.status || 'unknown';
+            if (!e.status) {
+              if (end < now) status = 'completed';
+              else if (start > now) status = 'upcoming';
+              else status = 'ongoing';
+            }
+
             // UI Object
             const uiElection = {
               id: e.election_id,
@@ -53,18 +66,18 @@ export default function ExistingElections() {
               info: "",
               start_time: start,
               end_time: end,
-              status: e.status,
-              my_role: e.user_role, // Fixed: user_role from backend
-              authority_id: e.my_authority_id // Fixed: now sent by backend
+              status: status,
+              my_role: e.user_role,
+              authority_id: e.my_authority_id
             };
 
-            if (end < now) {
+            if (status === 'completed') {
               uiElection.info = `Closed on ${end.toLocaleDateString()}`;
               completed.push(uiElection);
-            } else if (start > now) {
+            } else if (status === 'upcoming') {
               uiElection.info = `Opens in ${Math.ceil((start - now) / (1000 * 60 * 60 * 24))} days`;
               upcoming.push(uiElection);
-            } else {
+            } else { // ongoing
               uiElection.info = `Ends in ${Math.ceil((end - now) / (1000 * 60 * 60))} hours`;
               ongoing.push(uiElection);
             }
@@ -79,7 +92,7 @@ export default function ExistingElections() {
       }
     };
     fetchElections();
-  }, [walletAddress]);
+  }, [username]);
 
   return (
     <div className="min-h-screen bg-[#020617] text-white p-6 md:p-12 font-sans relative overflow-hidden">
@@ -146,16 +159,11 @@ function ElectionCard({ election, type, navigate }) {
   const isOngoing = type === "ongoing";
   const isUpcoming = type === "upcoming";
   const isCompleted = type === "completed";
+  const { my_role, authority_id } = election;
 
-  const getAction = () => {
-    if (isOngoing) return { text: "Enter Election", color: "bg-indigo-600 hover:bg-indigo-500", action: () => navigate("/user/enter-election") };
-    // Upcoming: Remove "Get Credentials", just show locked state text or similar (handled in button render now)
-    if (isUpcoming) return { text: "Starts Soon", color: "bg-white/5 border border-white/10 text-gray-400 cursor-not-allowed", action: () => { } };
-    // Completed is handled by custom render block
-    return { text: "View Result", color: "bg-emerald-600 hover:bg-emerald-500", action: () => { } };
-  };
-
-  const btn = getAction();
+  const showEnterElection = isOngoing && (my_role === 'voter' || my_role === 'both');
+  const showCalculateResult = isCompleted && (my_role === 'authority' || my_role === 'both');
+  const showViewResult = isCompleted; // Everyone (voter/auth/both) can view results
 
   return (
     <motion.div
@@ -178,6 +186,7 @@ function ElectionCard({ election, type, navigate }) {
               {type}
             </span>
             <span className="text-[10px] text-gray-500 font-mono">ID: {election.id}</span>
+            {my_role && <span className="text-[10px] text-blue-400 font-mono uppercase mt-1">{my_role}</span>}
           </div>
         </div>
 
@@ -193,32 +202,55 @@ function ElectionCard({ election, type, navigate }) {
       <div className="space-y-3">
         {isCompleted ? (
           <div className="flex flex-col gap-2">
-            {/* Show Calculate Result ONLY if Authority */}
-            {election.my_role === 'authority' && (
+            {/* Show Calculate Result ONLY if Authority or Both */}
+            {showCalculateResult && (
               <button
-                onClick={() => navigate(`/authority/dkg/dashboard/${election.id}`, { state: { authorityId: election.authority_id } })}
+                onClick={() => navigate(`/authority/dkg/dashboard/${election.id}`, { state: { authorityId: authority_id } })}
                 className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-all shadow-lg shadow-indigo-900/20"
               >
                 Calculate Result
               </button>
             )}
-            <button
-              onClick={() => navigate(`/results/${election.id}`)}
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-all shadow-lg shadow-emerald-900/20"
-            >
-              View Result
-            </button>
+
+            {/* Show View Result for All */}
+            {showViewResult && (
+              <button
+                onClick={() => navigate(`/results/${election.id}`)}
+                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-all shadow-lg shadow-emerald-900/20"
+              >
+                View Result
+              </button>
+            )}
           </div>
         ) : (
-          <button
-            onClick={btn.action}
-            disabled={isUpcoming} // Disable if upcoming
-            className={`w-full py-4 ${btn.color} text-white font-bold rounded-2xl transition-all flex items-center justify-center gap-2 group/btn relative overflow-hidden`}
-          >
-            {isUpcoming && <Lock size={16} />}
-            <span>{btn.text}</span>
-            {!isUpcoming && <ChevronRight size={18} className="group-hover/btn:translate-x-1 transition-transform" />}
-          </button>
+          /* Ongoing or Upcoming */
+          <>
+            {isUpcoming ? (
+              <button
+                disabled
+                className="w-full py-4 bg-white/5 border border-white/10 text-gray-400 cursor-not-allowed font-bold rounded-2xl transition-all flex items-center justify-center gap-2"
+              >
+                <Lock size={16} />
+                <span>Starts Soon</span>
+              </button>
+            ) : (
+              /* Ongoing */
+              showEnterElection ? (
+                <button
+                  onClick={() => navigate(`/user/vote/${election.id}`)}
+                  className="w-full py-4 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-2xl transition-all flex items-center justify-center gap-2 group/btn relative overflow-hidden"
+                >
+                  <span>Enter Election</span>
+                  <ChevronRight size={18} className="group-hover/btn:translate-x-1 transition-transform" />
+                </button>
+              ) : (
+                /* Ongoing but not voter (Authority only) */
+                <div className="w-full py-4 text-center text-gray-500 text-sm font-mono border border-white/5 rounded-2xl">
+                  Authority View Only
+                </div>
+              )
+            )}
+          </>
         )}
       </div>
     </motion.div>

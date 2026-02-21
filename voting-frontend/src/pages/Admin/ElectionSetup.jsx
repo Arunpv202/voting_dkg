@@ -13,6 +13,7 @@ import {
   Plus,
   Trash2
 } from "lucide-react";
+import useAuthStore from "../../store/useAuthStore";
 
 export default function ElectionSetup() {
   const navigate = useNavigate();
@@ -21,8 +22,9 @@ export default function ElectionSetup() {
   const [newCandidate, setNewCandidate] = useState({ candidate_name: "", symbol_name: "" });
   const [timings, setTimings] = useState({ start_time: "", end_time: "", result_time: "" });
   const [authorities, setAuthorities] = useState([]);
-  const [newAuthority, setNewAuthority] = useState({ name: "", wallet_address: "" });
+  const [newAuthority, setNewAuthority] = useState({ name: "", username: "" });
   const [loading, setLoading] = useState(false);
+  const { token } = useAuthStore();
 
   useEffect(() => {
     const savedId = localStorage.getItem("current_election_id");
@@ -37,29 +39,44 @@ export default function ElectionSetup() {
   };
 
   const handleAddAuthority = () => {
-    if (newAuthority.wallet_address) {
-      setAuthorities([...authorities, { ...newAuthority, wallet_address: newAuthority.wallet_address.trim() }]);
-      setNewAuthority({ name: "", wallet_address: "" });
+    if (newAuthority.username) {
+      setAuthorities([...authorities, { ...newAuthority, username: newAuthority.username.trim() }]);
+      setNewAuthority({ name: "", username: "" });
     }
   };
 
   const handleAddAdminAsAuthority = () => {
-    const adminWallet = localStorage.getItem("wallet");
-    if (!adminWallet) {
-      alert("No wallet connected found in local storage.");
+    // Attempt to get from LocalStorage if not in store context directly here, 
+    // but better to rely on what was used in login.
+    // AuthStore is not imported, let's look at localStorage 'user' object or 'username' if we saved it.
+    // In useAuthStore.js we used localStorage.getItem('user-storage') persisted by zustand usually.
+    // But we also might have saved 'username' directly in Login.jsx?
+    // Let's assume user entered it or it's in localStorage 'username' if we saved it there.
+    // Login.jsx saved `localStorage.setItem("username", username);` ? No, useAuthStore probably handles it.
+    // Let's check localStorage usage in other files. AdminDashboard used `localStorage.getItem("username")`.
+    const adminUsername = localStorage.getItem("username");
+
+    if (!adminUsername) {
+      alert("No admin username found. Please login again.");
       return;
     }
-    setAuthorities([...authorities, { name: "Admin (Me)", wallet_address: adminWallet }]);
+    setAuthorities([...authorities, { name: "Admin (Me)", username: adminUsername }]);
   };
 
   const handleCompleteSetup = async () => {
     if (!electionId) { alert("Election ID missing"); return; }
+    if (!token) { alert("Please login again (token missing)"); return; }
+    console.log("[Setup Debug] Token being sent:", token);
     setLoading(true);
     try {
       // 1. Setup election details (candidates, times)
-      const setupRes = await fetch("http://localhost:4000/api/elections/setup", {
+      const setupRes = await fetch("http://localhost:5000/api/elections/setup", {
+
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
         body: JSON.stringify({
           election_id: electionId,
           candidates,
@@ -73,10 +90,13 @@ export default function ElectionSetup() {
 
       if (!setupRes.ok) throw new Error("Failed to setup details");
 
-      // 2. Complete setup and start timer
-      const completeRes = await fetch("http://localhost:4000/api/elections/complete-setup", {
+      // 2. Complete setup and start registration
+      const completeRes = await fetch("http://localhost:5000/api/elections/complete-setup", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
         body: JSON.stringify({ election_id: electionId }),
       });
 
@@ -206,9 +226,9 @@ export default function ElectionSetup() {
                     <Settings className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600 transition-colors" size={18} />
                     <input
                       type="text"
-                      value={newAuthority.wallet_address}
-                      onChange={(e) => setNewAuthority({ ...newAuthority, wallet_address: e.target.value })}
-                      placeholder="Authority Wallet Address (0x...)"
+                      value={newAuthority.username}
+                      onChange={(e) => setNewAuthority({ ...newAuthority, username: e.target.value })}
+                      placeholder="Authority Username"
                       className="w-full bg-black/40 border border-white/10 rounded-xl py-4 pl-12 pr-4 outline-none focus:border-indigo-500/50 transition-all font-medium font-mono text-sm"
                     />
                   </div>
@@ -217,15 +237,9 @@ export default function ElectionSetup() {
 
               <button
                 onClick={handleAddAuthority}
-                className="w-full py-3 bg-indigo-600/20 border border-indigo-600/30 text-indigo-400 hover:bg-indigo-600 hover:text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2 mb-2"
+                className="w-full py-3 bg-indigo-600/20 border border-indigo-600/30 text-indigo-400 hover:bg-indigo-600 hover:text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2"
               >
                 <Plus size={18} /> Add Authority
-              </button>
-              <button
-                onClick={handleAddAdminAsAuthority}
-                className="w-full py-3 bg-purple-600/20 border border-purple-600/30 text-purple-400 hover:bg-purple-600 hover:text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2"
-              >
-                <User size={18} /> Add Myself (Admin)
               </button>
 
               {/* Added Authorities List */}
@@ -233,7 +247,7 @@ export default function ElectionSetup() {
                 <div className="space-y-2 mt-4">
                   {authorities.map((a, i) => (
                     <div key={i} className="flex justify-between items-center p-3 bg-white/5 rounded-lg border border-white/5">
-                      <span className="text-sm font-medium text-gray-300">{a.name ? `${a.name} ` : "Authority "}({a.wallet_address})</span>
+                      <span className="text-sm font-medium text-gray-300">{a.name ? `${a.name} ` : "Authority "}({a.username})</span>
                       <Trash2 size={16} className="text-red-400 cursor-pointer" onClick={() => setAuthorities(authorities.filter((_, idx) => idx !== i))} />
                     </div>
                   ))}

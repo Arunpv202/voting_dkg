@@ -38,7 +38,7 @@ template VoteCircuit(levels, nCandidates) {
     // PRIVATE INPUTS
     // ---------------------------------------------------------
     signal input secret;            // zkSecret
-    signal input salt;              // salt
+    // salt has been removed
     signal input pathElements[levels];
     signal input pathIndices[levels];
     signal input votes[nCandidates]; // 0 or 1
@@ -46,12 +46,10 @@ template VoteCircuit(levels, nCandidates) {
 
     // ---------------------------------------------------------
     // 1. COMMITMENT GENERATION
-    // commitment = Poseidon(electionId, secret, salt)
+    // commitment = Poseidon(secret)
     // ---------------------------------------------------------
-    component commHasher = Poseidon(3);
-    commHasher.inputs[0] <== electionId;
-    commHasher.inputs[1] <== secret;
-    commHasher.inputs[2] <== salt;
+    component commHasher = Poseidon(1);
+    commHasher.inputs[0] <== secret;
     
     signal commitment;
     commitment <== commHasher.out;
@@ -83,11 +81,11 @@ template VoteCircuit(levels, nCandidates) {
 
     // ---------------------------------------------------------
     // 3. NULLIFIER CHECK
-    // nullifier = Poseidon(commitment, 12345)
+    // nullifier = Poseidon(secret, electionId)
     // ---------------------------------------------------------
     component nullifierHasher = Poseidon(2);
-    nullifierHasher.inputs[0] <== commitment;
-    nullifierHasher.inputs[1] <== 12345; 
+    nullifierHasher.inputs[0] <== secret;
+    nullifierHasher.inputs[1] <== electionId; 
     
     nullifier === nullifierHasher.out;
 

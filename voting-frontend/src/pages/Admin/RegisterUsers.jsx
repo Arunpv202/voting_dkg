@@ -16,7 +16,6 @@ import {
 export default function RegisterUsers() {
   const navigate = useNavigate();
   const [formData, setFormData] = useState({
-    full_name: "",
     voter_id: "",
     election_id: "",
   });
@@ -36,7 +35,7 @@ export default function RegisterUsers() {
   const handleRegister = async () => {
     setLoading(true);
     try {
-      const response = await fetch("http://localhost:4000/api/tokens/register-user", {
+      const response = await fetch("http://localhost:5000/api/tokens/register-user", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(formData),
@@ -45,7 +44,7 @@ export default function RegisterUsers() {
       if (response.ok) {
         const data = await response.json();
         setGeneratedToken(data.token.token); // Display this token
-        setFormData(prev => ({ ...prev, full_name: "", voter_id: "" })); // Clear name and voter_id for next user
+        setFormData(prev => ({ ...prev, voter_id: "" })); // Clear voter_id for next user
       } else {
         const error = await response.json();
         alert("Error: " + error.message);
@@ -92,21 +91,7 @@ export default function RegisterUsers() {
 
           {/* Form Fields */}
           <div className="space-y-6">
-            {/* USER NAME */}
-            <div className="group">
-              <label className="block text-xs font-bold uppercase tracking-[0.2em] text-gray-500 mb-2 ml-1">Voter Name</label>
-              <div className="relative">
-                <User className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600 group-focus-within:text-emerald-400 transition-colors" size={20} />
-                <input
-                  type="text"
-                  name="full_name"
-                  value={formData.full_name}
-                  onChange={handleChange}
-                  placeholder="Full name of voter"
-                  className="w-full bg-black/40 border border-white/10 rounded-xl py-4 pl-12 pr-4 outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 transition-all placeholder:text-gray-700 font-medium"
-                />
-              </div>
-            </div>
+
 
             {/* VOTER ID */}
             <div className="group">
@@ -208,7 +193,12 @@ export default function RegisterUsers() {
 
                 <div className="bg-black/50 p-4 rounded-xl border border-emerald-500/30 flex items-center justify-between gap-2 overflow-hidden">
                   <code className="text-emerald-400 font-mono text-lg truncate block w-full">{generatedToken}</code>
-                  <button onClick={() => navigator.clipboard.writeText(generatedToken)} className="text-gray-400 hover:text-white">
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(generatedToken).then(() => alert("Copied!")).catch(err => console.error("Copy failed", err));
+                    }}
+                    className="text-gray-400 hover:text-white"
+                  >
                     <Copy size={20} />
                   </button>
                 </div>

@@ -24,7 +24,7 @@ export default function GenerateKey() {
         try {
             // Calling the existing endpoint for generating a single token
             // Route is mounted at /api/tokens in server.js, so full path is /api/tokens/register-user
-            const response = await fetch("http://localhost:4000/api/tokens/register-user", {
+            const response = await fetch("http://localhost:5000/api/tokens/register-user", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({

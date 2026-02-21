@@ -15,15 +15,24 @@ export default function ResultPage() {
     useEffect(() => {
         const fetchData = async () => {
             try {
-                const [elecRes, candRes] = await Promise.all([
-                    axios.get(`http://localhost:4000/api/elections/${id}`),
-                    axios.get(`http://localhost:4000/api/elections/${id}/candidates`)
+                const [elecRes, resultRes, candRes] = await Promise.all([
+                    axios.get(`http://localhost:5000/api/elections/${id}`),
+                    axios.get(`http://localhost:5000/api/elections/${id}/final-result`),
+                    axios.get(`http://localhost:5000/api/elections/${id}/candidates`)
                 ]);
 
                 setElection(elecRes.data);
 
-                // Sort by vote count descending
-                const sorted = candRes.data.sort((a, b) => b.vote_count - a.vote_count);
+                // Merge blockchain vote counts with local DB symbol_name
+                const symbolMap = {};
+                (candRes.data || []).forEach(c => { symbolMap[c.candidate_name] = c.symbol_name; });
+
+                const merged = (resultRes.data || []).map(r => ({
+                    ...r,
+                    symbol_name: symbolMap[r.candidate_name] || ''
+                }));
+
+                const sorted = merged.sort((a, b) => b.vote_count - a.vote_count);
                 setCandidates(sorted);
 
                 const total = sorted.reduce((sum, c) => sum + (c.vote_count || 0), 0);
@@ -84,7 +93,7 @@ export default function ResultPage() {
                     <div className="lg:col-span-2 space-y-4">
                         {candidates.map((cand, idx) => (
                             <motion.div
-                                key={cand.id}
+                                key={idx}
                                 initial={{ x: 20, opacity: 0 }}
                                 animate={{ x: 0, opacity: 1 }}
                                 transition={{ delay: idx * 0.1 }}
@@ -96,7 +105,7 @@ export default function ResultPage() {
                                     </div>
                                     <div>
                                         <h4 className="font-bold text-lg group-hover:text-indigo-400 transition-colors">{cand.candidate_name}</h4>
-                                        <div className="text-xs text-gray-500">{cand.symbol_name}</div>
+                                        {cand.symbol_name && <div className="text-xs text-gray-500">{cand.symbol_name}</div>}
                                     </div>
                                 </div>
                                 <div className="text-right">

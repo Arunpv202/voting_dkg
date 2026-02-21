@@ -16,7 +16,8 @@ export default function Round1({ electionId, dkgState, refresh }) {
     const [pk, setPk] = useState('');
 
     // Access store values directly
-    const walletAddress = useAuthStore((state) => state.walletAddress);
+    const username = useAuthStore((state) => state.username);
+    const token = useAuthStore((state) => state.token); // Destructure token
     const storeElectionId = useAuthStore((state) => state.electionId);
 
     // Prioritize store value as per user instruction
@@ -86,29 +87,17 @@ export default function Round1({ electionId, dkgState, refresh }) {
                 s: sHex
             };
 
-            // 2. Store Secret Locally
-            // Use shared initDB to ensure 'secrets' store exists
-            const db = await initDB();
-            // KEY CHANGE: Use composite key 'auth_' + [electionId]_[walletAddress] for distinct authority storage
-            const secretKey = `auth_${activeElectionId}_${walletAddress}`;
-
-            await db.put('secrets', {
-                storage_key: secretKey,
-                election_id: activeElectionId, // Store actual ID separately for reference
-                secret_scalar: validSecretHex, // Store the reduced scalar
-                public_key: pkHex,
-                created_at: new Date().toISOString()
-            });
-            console.log('Stored secret with key:', secretKey);
-
-
             // 3. Submit PK to Backend
-            const res = await fetch('http://localhost:4000/api/dkg/round1/submit', {
+            const res = await fetch('http://localhost:5000/api/dkg/round1/submit', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                //credentials: 'include',
                 body: JSON.stringify({
                     election_id: activeElectionId,
-                    wallet_address: walletAddress,
+                    username: username,
                     pk: pkHex,
                     proof: proof // Include ZKP
                 })
@@ -118,6 +107,21 @@ export default function Round1({ electionId, dkgState, refresh }) {
                 const data = await res.json();
                 console.log('Authority ID returned:', data.authority_id);
                 // Optionally store it for next steps
+
+                // 2. Store Secret Locally (After backend success)
+                // Use shared initDB to ensure 'secrets' store exists
+                const db = await initDB();
+                // KEY CHANGE: Use composite key 'auth_' + [electionId]_[username] for distinct authority storage
+                const secretKey = `auth_${activeElectionId}_${username}`;
+
+                await db.put('secrets', {
+                    storage_key: secretKey,
+                    election_id: activeElectionId, // Store actual ID separately for reference
+                    secret_scalar: validSecretHex, // Store the reduced scalar
+                    public_key: pkHex,
+                    created_at: new Date().toISOString()
+                });
+                console.log('Stored secret with key: after backend success', secretKey);
 
                 setPk(pkHex);
                 setStatus('submitted');

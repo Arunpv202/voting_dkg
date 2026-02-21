@@ -1,16 +1,20 @@
 import { useState, useEffect } from 'react';
 import { RefreshCw, Play, AlertTriangle, Check, X, Shield, Activity, Users } from 'lucide-react';
+import useAuthStore from '../../../store/useAuthStore';
 
-export default function AdminDKGPanel({ electionId }) {
+export default function AdminDKGPanel({ electionId, onRefresh }) {
     const [auths, setAuths] = useState([]);
+    const [status, setStatus] = useState('loading'); // Add local status state
     const [loading, setLoading] = useState(false);
+    const { token } = useAuthStore();
 
     const fetchAdminStatus = async () => {
         try {
-            const res = await fetch(`http://localhost:4000/api/dkg/admin-status/${electionId}`);
+            const res = await fetch(`http://localhost:5000/api/dkg/admin-status/${electionId}`);
             if (res.ok) {
                 const data = await res.json();
                 setAuths(data.authorities);
+                setStatus(data.election_status); // Update status
             }
         } catch (e) {
             console.error("Admin status fetch failed", e);
@@ -28,13 +32,17 @@ export default function AdminDKGPanel({ electionId }) {
         setLoading(true);
         try {
             const endpoint = round === 'round1' ? 'start-round1' : 'start-round2';
-            await fetch(`http://localhost:4000/api/dkg/${endpoint}`, {
+            await fetch(`http://localhost:5000/api/dkg/${endpoint}`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
                 body: JSON.stringify({ election_id: electionId })
             });
             alert(`${label} Started!`);
             fetchAdminStatus();
+            if (onRefresh) onRefresh(); // Refresh parent dashboard
         } catch (e) {
             alert("Error: " + e.message);
         } finally {
@@ -46,15 +54,19 @@ export default function AdminDKGPanel({ electionId }) {
         if (!window.confirm("Are you sure you want to FINALIZE the DKG? This will compute the Election Public Key.")) return;
         setLoading(true);
         try {
-            const res = await fetch(`http://localhost:4000/api/dkg/finalize`, {
+            const res = await fetch(`http://localhost:5000/api/dkg/finalize`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
                 body: JSON.stringify({ election_id: electionId })
             });
             if (res.ok) {
                 const data = await res.json();
                 alert("Success: " + data.message);
                 fetchAdminStatus();
+                if (onRefresh) onRefresh(); // Refresh parent
             } else {
                 const err = await res.json();
                 alert("Failed: " + err.message);
@@ -86,23 +98,26 @@ export default function AdminDKGPanel({ electionId }) {
                     <ActionButton
                         color="blue"
                         icon={<Play size={14} fill="currentColor" />}
-                        label="Start Round 1"
+                        label={status === 'round1' || status === 'round2' || status === 'completed' ? "Round 1 Active" : "Start Round 1"}
                         onClick={() => handleTrigger('round1', 'Round 1')}
                         loading={loading}
+                        disabled={status === 'round1' || status === 'round2' || status === 'completed'}
                     />
                     <ActionButton
                         color="purple"
                         icon={<Play size={14} fill="currentColor" />}
-                        label="Start Round 2"
+                        label={status === 'round2' || status === 'completed' ? "Round 2 Active" : "Start Round 2"}
                         onClick={() => handleTrigger('round2', 'Round 2')}
                         loading={loading}
+                        disabled={status !== 'round1' || status === 'completed'} // Only enable if Round 1 is active (or technically could be setup but waiting round1... logic: must proceed sequentially)
                     />
                     <ActionButton
                         color="emerald"
                         icon={<Check size={16} />}
-                        label="Finalize DKG"
+                        label={status === 'completed' ? "DKG Finalized" : "Finalize DKG"}
                         onClick={handleFinalize}
                         loading={loading}
+                        disabled={status !== 'round2' || status === 'completed'} // Only finalize if Round 2 is active
                     />
                 </div>
             </div>
@@ -136,7 +151,7 @@ export default function AdminDKGPanel({ electionId }) {
                         <thead className="bg-white/5 text-gray-400 uppercase text-[11px] font-bold tracking-wider">
                             <tr>
                                 <th className="p-4 pl-6">Authority ID</th>
-                                <th className="p-4">Wallet Address</th>
+                                <th className="p-4">Authority Name</th>
                                 <th className="p-4 text-center">Round 1 (PK)</th>
                                 <th className="p-4 text-center">Round 2 (Commit)</th>
                                 <th className="p-4 text-right pr-6">Status</th>
@@ -147,7 +162,7 @@ export default function AdminDKGPanel({ electionId }) {
                                 <tr key={a.authority_id} className="hover:bg-indigo-500/5 transition-all duration-300 group">
                                     <td className="p-4 pl-6 font-mono text-indigo-300 group-hover:text-indigo-200">{a.authority_id || '-'}</td>
                                     <td className="p-4 font-mono text-gray-400 text-xs">
-                                        <span className="bg-black/40 px-2 py-1 rounded border border-white/5">{a.wallet_address}</span>
+                                        <span className="bg-black/40 px-2 py-1 rounded border border-white/5 text-indigo-300 font-bold">{a.username}</span>
                                     </td>
                                     <td className="p-4 text-center">
                                         {a.has_round1
@@ -248,4 +263,3 @@ function Badge({ status }) {
         </span>
     );
 }
-

@@ -10,9 +10,12 @@ import {
   Globe
 } from "lucide-react";
 
+import useAuthStore from "../../store/useAuthStore";
+
 export default function UserDashboard() {
   const navigate = useNavigate();
-  const walletAddress = localStorage.getItem("wallet") || "0x742d...44e";
+  const { username } = useAuthStore();
+  const displayUser = username || localStorage.getItem("username") || "Voter";
 
   return (
     <div className="min-h-screen bg-[#020617] text-white flex flex-col font-sans relative overflow-hidden">
@@ -32,7 +35,7 @@ export default function UserDashboard() {
         <div className="flex items-center gap-4">
           <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-white/5 border border-white/10 rounded-full">
             <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
-            <span className="text-[10px] font-mono text-gray-400">{walletAddress}</span>
+            <span className="text-[10px] font-mono text-gray-400">{displayUser}</span>
           </div>
           <button
             onClick={() => navigate("/")}

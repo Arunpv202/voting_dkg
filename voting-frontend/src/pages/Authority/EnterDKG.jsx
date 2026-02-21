@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowLeft, Shield, Loader2, Key } from "lucide-react";
+import axios from "axios";
 import useAuthStore from "../../store/useAuthStore";
 
 export default function EnterDKG() {
@@ -9,25 +10,37 @@ export default function EnterDKG() {
     const [inputElectionId, setInputElectionId] = useState("");
     const [loading, setLoading] = useState(false);
 
-    const { setElectionId } = useAuthStore();
+    const { setElectionId, setRole } = useAuthStore();
 
     const handleEnter = async () => {
         if (!inputElectionId) return;
         setLoading(true);
 
         try {
-            // Validate Election ID against backend
-            const res = await fetch(`http://localhost:4000/api/elections/${inputElectionId}`);
-            if (res.ok) {
+            // Validate Authority via Backend
+            // This checks both: 1) Election exists 2) User is authorized
+            const res = await axios.post("http://localhost:5000/api/dkg/verify-authority", {
+                election_id: inputElectionId
+            });
+
+            if (res.data.authorized) {
                 // If valid, store properly in Auth Store
                 setElectionId(inputElectionId);
+
+                if (res.data.isCreator) {
+                    setRole('admin');
+                } else {
+                    setRole('authority');
+                }
+
                 navigate(`/authority/dkg/${inputElectionId}`);
             } else {
-                alert("Invalid Election ID. Please check and try again.");
+                alert("Unauthorized access.");
             }
         } catch (error) {
             console.error(error);
-            alert("Connection error. Please try again.");
+            const msg = error.response?.data?.message || "Connection error or Invalid Election ID.";
+            alert(msg);
         } finally {
             setLoading(false);
         }

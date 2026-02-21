@@ -57,9 +57,9 @@ try {
 // 3. Trusted Setup (Groth16) via CLI
 console.log('\n--- Running Trusted Setup (Groth16) ---');
 const r1csPath = path.join(BUILD_DIR, `${CIRCUIT_NAME}.r1cs`);
-const ptau0 = path.join(BUILD_DIR, 'pot12_0000.ptau');
-const ptau1 = path.join(BUILD_DIR, 'pot12_0001.ptau');
-const ptauFinal = path.join(BUILD_DIR, 'pot12_final.ptau');
+const ptau0 = path.join(BUILD_DIR, 'pot14_0000.ptau');
+const ptau1 = path.join(BUILD_DIR, 'pot14_0001.ptau');
+const ptauFinal = path.join(BUILD_DIR, 'pot14_final.ptau');
 const zkey0 = path.join(BUILD_DIR, `${CIRCUIT_NAME}_0000.zkey`);
 const zkeyFinal = path.join(BUILD_DIR, `${CIRCUIT_NAME}_final.zkey`);
 const vKeyPath = path.join(BUILD_DIR, 'verification_key.json');
@@ -68,7 +68,7 @@ const vKeyPath = path.join(BUILD_DIR, 'verification_key.json');
 const snarkjs = 'npx snarkjs';
 
 // 1. New Powers of Tau
-run(`${snarkjs} powersoftau new bn128 12 "${ptau0}"`);
+run(`${snarkjs} powersoftau new bn128 14 "${ptau0}"`);
 
 // 2. Contribute
 run(`${snarkjs} powersoftau contribute "${ptau0}" "${ptau1}" --name="FirstContribution" -v -e="RandomEntropy"`);

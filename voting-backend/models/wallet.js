@@ -1,19 +1,16 @@
 module.exports = (sequelize, DataTypes) => {
     const Wallet = sequelize.define('Wallet', {
-        wallet_address: {
+        username: {
             type: DataTypes.STRING,
             allowNull: false,
-            primaryKey: true
         },
         election_id: {
             type: DataTypes.STRING,
             allowNull: false,
-            primaryKey: true
         },
         role: {
             type: DataTypes.ENUM('admin', 'voter', 'authority'),
             allowNull: false,
-            primaryKey: true
         },
         authority_id: {
             type: DataTypes.INTEGER,
@@ -33,7 +30,13 @@ module.exports = (sequelize, DataTypes) => {
         }
     }, {
         timestamps: true,
-        underscored: true
+        underscored: true,
+        indexes: [
+            {
+                unique: true,
+                fields: ['username', 'election_id', 'role']
+            }
+        ]
     });
     return Wallet;
 };

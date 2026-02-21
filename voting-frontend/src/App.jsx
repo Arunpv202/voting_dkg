@@ -1,7 +1,9 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 
 import Landing from "./pages/Landing";
-import ConnectWallet from "./pages/ConnectWallet";
+import Login from "./pages/Auth/Login";
+import Signup from "./pages/Auth/Signup";
+
 import BlockchainExplorer from "./pages/BlockchainExplorer.jsx";
 import GenerateKey from "./pages/GenerateKey";
 /* ================= ADMIN ================= */
@@ -27,38 +29,45 @@ import ParticipatedElections from "./pages/User/ParticipatedElections";
 
 import ResultPage from "./pages/Common/ResultPage";
 
+import ProtectedRoute from "./components/ProtectedRoute";
+
 function App() {
   return (
     <BrowserRouter>
       <Routes>
         {/* -------- Public -------- */}
         <Route path="/" element={<Landing />} />
-        <Route path="/connect-wallet" element={<ConnectWallet />} />
+        <Route path="/landing" element={<Landing />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/signup" element={<Signup />} />
+        {/* <Route path="/connect-wallet" element={<ConnectWallet />} /> DEPRECATED */}
         <Route path="/generate-key" element={<GenerateKey />} />
         <Route path="/results/:id" element={<ResultPage />} />
 
-        {/* -------- Admin -------- */}
-        <Route path="/admin/dashboard" element={<AdminDashboard />} />
-        <Route path="/admin/create-election" element={<CreateElection />} />
-        <Route path="/admin/register-users" element={<RegisterUsers />} />
-        <Route path="/admin/election-setup" element={<ElectionSetup />} />
-        <Route path="/admin/view-elections" element={<ViewElections />} />
-        <Route path="/admin/view-elections" element={<ViewElections />} />
-        <Route path="/admin/blockchain-explorer/:electionId" element={<BlockchainExplorer />} />
+        {/* -------- Protected Routes -------- */}
+        <Route element={<ProtectedRoute />}>
+          {/* -------- Admin -------- */}
+          <Route path="/admin/dashboard" element={<AdminDashboard />} />
+          <Route path="/admin/create-election" element={<CreateElection />} />
+          <Route path="/admin/register-users" element={<RegisterUsers />} />
+          <Route path="/admin/election-setup" element={<ElectionSetup />} />
+          <Route path="/admin/view-elections" element={<ViewElections />} />
+          <Route path="/admin/blockchain-explorer/:electionId" element={<BlockchainExplorer />} />
 
-        {/* -------- Authority -------- */}
-        <Route path="/authority/enter" element={<EnterDKG />} />
-        <Route path="/authority/dkg/:electionId" element={<DKGDashboard />} />
-        <Route path="/authority/dkg/dashboard/:id" element={<AuthorityDecryption />} />
+          {/* -------- Authority -------- */}
+          <Route path="/authority/enter" element={<EnterDKG />} />
+          <Route path="/authority/dkg/:electionId" element={<DKGDashboard />} />
+          <Route path="/authority/dkg/dashboard/:id" element={<AuthorityDecryption />} />
 
-        {/* -------- User -------- */}
-        <Route path="/user/dashboard" element={<UserDashboard />} />
-        <Route path="/user/register-election" element={<RegisterElection />} />
-        <Route path="/user/existing-elections" element={<ExistingElections />} />
-        <Route path="/user/enter-election" element={<EnterElection />} />
-        <Route path="/user/face-verification" element={<FaceVerification />} />
-        <Route path="/user/vote/:election_id" element={<VotePage />} />
-        <Route path="/user/participated" element={<ParticipatedElections />} />
+          {/* -------- User -------- */}
+          <Route path="/user/dashboard" element={<UserDashboard />} />
+          <Route path="/user/register-election" element={<RegisterElection />} />
+          <Route path="/user/existing-elections" element={<ExistingElections />} />
+          <Route path="/user/enter-election" element={<EnterElection />} />
+          <Route path="/user/face-verification" element={<FaceVerification />} />
+          <Route path="/user/vote/:election_id" element={<VotePage />} />
+          <Route path="/user/participated" element={<ParticipatedElections />} />
+        </Route>
       </Routes>
     </BrowserRouter>
   );

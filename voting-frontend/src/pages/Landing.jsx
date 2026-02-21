@@ -7,8 +7,8 @@ export default function Landing() {
   const navigate = useNavigate();
 
   const selectRole = (role) => {
-    localStorage.setItem("role", role);
-    navigate("/connect-wallet");
+    localStorage.setItem("role", role); // Keep role preference
+    navigate("/login", { state: { role } });
   };
 
   return (
@@ -21,7 +21,7 @@ export default function Landing() {
       <div className="relative z-10 max-w-6xl w-full px-6 py-12">
         {/* Header Section */}
         <header className="text-center mb-16">
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             className="flex justify-center gap-4 mb-6"
@@ -34,28 +34,28 @@ export default function Landing() {
             </span>
           </motion.div>
 
-          <motion.h1 
+          <motion.h1
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             className="text-5xl md:text-7xl font-black mb-6 tracking-tight tracking-tighter"
           >
             Blockchain <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-emerald-400">Secure Voting</span>
           </motion.h1>
-          
-          <motion.p 
+
+          <motion.p
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.2 }}
             className="text-gray-400 text-lg md:text-xl max-w-2xl mx-auto leading-relaxed"
           >
-            Empowering democracy through cryptographic proof. Choose your role to begin 
+            Empowering democracy through cryptographic proof. Choose your role to begin
             interacting with the immutable ledger.
           </motion.p>
         </header>
 
         {/* Grid Layout */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-          
+
           {/* USER CARD */}
           <motion.div
             whileHover={{ scale: 1.02 }}
@@ -69,13 +69,13 @@ export default function Landing() {
               </div>
               <h2 className="text-3xl font-bold mb-3">Voter</h2>
               <p className="text-gray-400 mb-8">
-                Cast your vote securely. Your identity is protected by ZK-proofs while 
+                Cast your vote securely. Your identity is protected by ZK-proofs while
                 your vote remains immutable on the chain.
               </p>
-              
+
               {/* ORIGINAL BUTTON RETAINED */}
               <button className="w-full mt-auto px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold shadow-lg shadow-indigo-500/20 transition-all">
-                Connect Wallet
+                Login as Voter
               </button>
             </div>
           </motion.div>
@@ -93,13 +93,13 @@ export default function Landing() {
               </div>
               <h2 className="text-3xl font-bold mb-3">Admin</h2>
               <p className="text-gray-400 mb-8">
-                Manage election parameters, authorize eligible voters, and oversee 
+                Manage election parameters, authorize eligible voters, and oversee
                 the real-time tallying process.
               </p>
-              
+
               {/* ORIGINAL BUTTON RETAINED */}
               <button className="w-full mt-auto px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 font-bold shadow-lg shadow-emerald-500/20 transition-all">
-                Connect Wallet
+                Login as Admin
               </button>
             </div>
           </motion.div>

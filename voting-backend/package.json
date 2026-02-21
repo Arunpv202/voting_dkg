@@ -11,13 +11,17 @@
   "dependencies": {
     "@noble/curves": "^2.0.1",
     "axios": "^1.13.2",
+    "bcryptjs": "^3.0.3",
     "body-parser": "^1.20.2",
     "circomlib": "^2.0.5",
     "circomlibjs": "^0.1.7",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "crypto-js": "^4.2.0",
     "dotenv": "^16.4.5",
+    "ethers": "^6.13.2",
     "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.3",
     "merkletreejs": "^0.3.11",
     "mysql2": "^3.9.7",
     "node-cron": "^4.2.1",
@@ -25,6 +29,7 @@
     "snarkjs": "^0.7.6"
   },
   "devDependencies": {
-    "nodemon": "^3.1.0"
+    "nodemon": "^3.1.0",
+    "solc": "^0.8.33"
   }
 }

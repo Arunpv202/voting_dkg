@@ -1,12 +1,12 @@
 import { useState, useEffect } from "react";
 import { useParams, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Lock, ShieldCheck, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Lock, ShieldCheck, CheckCircle2, X, KeyRound, ArrowRight } from "lucide-react";
 import { ristretto255 } from '@noble/curves/ed25519.js';
 import axios from "axios";
+import CryptoJS from "crypto-js";
 import useAuthStore from "../../store/useAuthStore";
-import { initDB } from "../../utils/zkStorage";
-import { proveDecryptionShare } from "../../utils/cryptoVoting"; // We need to add this
-import { motion } from "framer-motion";
+import { initDB, decryptData } from "../../utils/zkStorage";
+import { motion, AnimatePresence } from "framer-motion";
 
 export default function AuthorityDecryption() {
     const { id } = useParams(); // electionId
@@ -14,12 +14,16 @@ export default function AuthorityDecryption() {
     // ExistingElections passed it in state.
     const location = useLocation();
     const navigate = useNavigate();
-    const { walletAddress } = useAuthStore();
+    const { username } = useAuthStore();
 
     const [authorityId, setAuthorityId] = useState(location.state?.authorityId || null);
     const [election, setElection] = useState(null);
     const [status, setStatus] = useState("idle"); // idle, computing, submitted, error
     const [logs, setLogs] = useState([]);
+
+    // Password Protection State
+    const [showPasswordModal, setShowPasswordModal] = useState(false);
+    const [modalPassword, setModalPassword] = useState("");
 
     const addLog = (msg) => setLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] ${msg}`]);
 
@@ -30,7 +34,7 @@ export default function AuthorityDecryption() {
                 // Check if already submitted first
                 if (authorityId) {
                     try {
-                        const statusRes = await axios.get(`http://localhost:4000/api/elections/${id}/decrypt/${authorityId}/status`);
+                        const statusRes = await axios.get(`http://localhost:5000/api/elections/${id}/decrypt/${authorityId}/status`);
                         if (statusRes.data.hasSubmitted) {
                             setStatus('submitted');
                             addLog("Info: You have already submitted your share properly.");
@@ -38,7 +42,7 @@ export default function AuthorityDecryption() {
                     } catch (ignore) { /* Status check failure shouldn't block */ }
                 }
 
-                const res = await axios.get(`http://localhost:4000/api/elections/${id}`);
+                const res = await axios.get(`http://localhost:5000/api/elections/${id}`);
                 setElection(res.data);
 
                 // If authorityId missing from state (direct link), try to fetch from backend 
@@ -55,18 +59,25 @@ export default function AuthorityDecryption() {
         fetchElection();
     }, [id, authorityId]);
 
-    const handleDecryption = async () => {
+    const handleDecryption = () => {
         if (!election || !authorityId) return;
+        setShowPasswordModal(true);
+    };
+
+    const executeDecryption = async () => {
+        if (!modalPassword) { alert("Password required"); return; }
+        setShowPasswordModal(false);
+
         setStatus("computing");
         addLog("Starting Decryption Process...");
 
         try {
             // 1. Load Private Key Share
             const db = await initDB();
-            const key = `auth_FINAL_${id}_${walletAddress}`;
+            const key = `auth_FINAL_${id}_${username}`;
             const record = await db.get('secrets', key);
 
-            if (!record || !record.secret_scalar) {
+            if (!record || (!record.secret_scalar && !record.encrypted_secret_scalar)) {
                 // Debug: List all keys
                 const allKeys = await db.getAllKeys('secrets');
                 console.error("Available Keys in DB:", allKeys);
@@ -75,8 +86,33 @@ export default function AuthorityDecryption() {
                 throw new Error("Private Key Share not found in device storage!");
             }
 
-            const secretScalar = BigInt("0x" + record.secret_scalar);
-            addLog("Private Key Share loaded successfully.");
+            let finalSecretScalarStr = record.secret_scalar;
+
+            // Decrypt if it's protected
+            if (record.encrypted_secret_scalar) {
+                try {
+                    const saltInput = `${username}-${id}-VOTING_APP_SCURE_SALT`;
+                    const encryptionKey = CryptoJS.PBKDF2(modalPassword, saltInput, {
+                        keySize: 256 / 32,
+                        iterations: 10000
+                    }).toString();
+
+                    const decryptedSecret = decryptData(record.encrypted_secret_scalar, encryptionKey);
+                    if (!decryptedSecret) throw new Error("Decryption returned null");
+                    finalSecretScalarStr = decryptedSecret;
+                } catch (err) {
+                    addLog("Error: Invalid password or corrupted encrypted share.");
+                    setStatus("error");
+                    return;
+                }
+            }
+
+            if (!finalSecretScalarStr) {
+                throw new Error("Could not retrieve the secret share.");
+            }
+
+            const secretScalar = BigInt("0x" + finalSecretScalarStr);
+            addLog("Private Key Share decrypted and loaded successfully.");
 
             // 2. Parse Encrypted Tally
             // election.encrypted_tally is JSON { c1: [...], c2: [...] }
@@ -131,7 +167,7 @@ export default function AuthorityDecryption() {
             // 4. Submit to Backend
             addLog("Submitting shares to backend...");
 
-            await axios.post(`http://localhost:4000/api/elections/${id}/decrypt`, {
+            await axios.post(`http://localhost:5000/api/elections/${id}/decrypt`, {
                 election_id: id,
                 authority_id: authorityId,
                 share_data: { c1_components: decryptedShares },
@@ -201,6 +237,58 @@ export default function AuthorityDecryption() {
                     )}
                 </div>
             </div>
+
+            {/* Password Modal */}
+            <AnimatePresence>
+                {showPasswordModal && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/90 backdrop-blur-md">
+                        <motion.div
+                            initial={{ scale: 0.9, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.9, opacity: 0 }}
+                            className="bg-slate-900 border border-white/10 p-10 rounded-[2.5rem] max-w-md w-full relative shadow-2xl"
+                        >
+                            <button
+                                onClick={() => setShowPasswordModal(false)}
+                                className="absolute top-6 right-6 text-gray-500 hover:text-white transition-colors p-2 hover:bg-white/10 rounded-full"
+                            >
+                                <X size={24} />
+                            </button>
+
+                            <div className="text-center mb-8">
+                                <div className="w-20 h-20 bg-indigo-500/20 text-indigo-400 rounded-full flex items-center justify-center mx-auto mb-6 border border-indigo-500/30 shadow-lg shadow-indigo-500/20">
+                                    <KeyRound size={40} />
+                                </div>
+                                <h3 className="text-2xl font-bold mb-3 text-white">Unlock Your Secret</h3>
+                                <p className="text-gray-400 text-sm leading-relaxed px-2">
+                                    Enter the password you created during Round 2 to decrypt your Final DKG share.
+                                </p>
+                            </div>
+
+                            <div className="mb-8 relative group">
+                                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 group-focus-within:text-indigo-400 transition-colors" size={20} />
+                                <input
+                                    type="password"
+                                    autoFocus
+                                    className="w-full bg-black/40 border border-white/20 rounded-xl py-4 pl-12 pr-4 text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/50 transition-all font-mono text-lg placeholder:text-gray-700"
+                                    placeholder="Encryption Password"
+                                    value={modalPassword}
+                                    onChange={(e) => setModalPassword(e.target.value)}
+                                    onKeyDown={(e) => e.key === 'Enter' && executeDecryption()}
+                                />
+                            </div>
+
+                            <button
+                                onClick={executeDecryption}
+                                className="w-full py-4 bg-indigo-600 hover:bg-indigo-500 rounded-xl font-bold text-lg transition-colors shadow-lg shadow-indigo-500/20 flex items-center justify-center gap-2"
+                            >
+                                <span>Decrypt & Compute Tally</span>
+                                <ArrowRight size={20} />
+                            </button>
+                        </motion.div>
+                    </div>
+                )}
+            </AnimatePresence>
         </div>
     );
 }
