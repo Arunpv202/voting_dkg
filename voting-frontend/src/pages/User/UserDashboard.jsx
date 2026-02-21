@@ -84,6 +84,13 @@ export default function UserDashboard() {
             onClick={() => navigate("/authority/enter")}
             color="red"
           />
+          <DashboardCard
+            title="View Blockchain"
+            desc="Verify your encrypted vote on-chain. Check election data and authority activity."
+            icon={<Globe size={32} />}
+            onClick={() => navigate("/blockexplorer")}
+            color="indigo"
+          />
         </div>
       </main>
 

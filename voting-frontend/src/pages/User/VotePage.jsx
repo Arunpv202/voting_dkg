@@ -16,6 +16,8 @@ import {
 import axios from "axios";
 import * as snarkjs from "snarkjs";
 import CryptoJS from "crypto-js";
+import { ethers } from "ethers";
+import { saveVoteHash } from "../../utils/voteHashStorage";
 
 import useAuthStore from "../../store/useAuthStore";
 import { getSecrets } from "../../utils/zkStorage";
@@ -219,6 +221,18 @@ export default function VotePage() {
         nullifier: nullifier,
         validityProofs: validityProofs
       });
+
+      // 7. Compute & store encrypted vote hash locally (mirrors backend formula)
+      setStatusMessage("Securing Your Vote Receipt...");
+      try {
+        const combinedString = encryptedVote.c1.join('') + encryptedVote.c2.join('');
+        const voteHash = ethers.keccak256(ethers.toUtf8Bytes(combinedString));
+        await saveVoteHash(election_id, voteHash, nullifier);
+        console.log("[Vote] Vote hash stored in IndexedDB:", voteHash);
+      } catch (hashErr) {
+        // Non-fatal – user can still proceed
+        console.warn("[Vote] Could not store vote hash:", hashErr);
+      }
 
       setVoted(true);
       setProcessingVote(false);

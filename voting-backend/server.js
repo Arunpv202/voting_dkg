@@ -7,6 +7,7 @@ const electionRoutes = require('./routes/electionRoutes');
 const tokenRoutes = require('./routes/tokenRoutes');
 const dkgRoutes = require('./routes/dkgRoutes');
 const authRoutes = require('./routes/authRoutes');
+const blockExplorerRoutes = require('./routes/blockexplorer.routes');
 const tokenController = require('./controllers/tokenController');
 const electionController = require('./controllers/electionController');
 const runTallyWorker = require('./workers/tallyWorker');
@@ -26,6 +27,7 @@ app.use('/api/elections', electionRoutes);
 app.use('/api/tokens', tokenRoutes);
 app.use('/api/dkg', dkgRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/blockexplorer', blockExplorerRoutes);
 
 // Standalone routes as per prompt requirements
 const { verifyToken } = require('./middleware/authJwt');

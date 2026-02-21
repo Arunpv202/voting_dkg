@@ -7,14 +7,15 @@ async function clearDatabase() {
 
         console.log('Truncating Tables...');
         const models = [
-            'EncryptedShare',
-            'ElectionCrypto',
-            'RegistrationToken',
             'Candidate',
-            'Wallet',
+            'DecryptionShare',
             'Election',
+            'ElectionCrypto',
             'ElectionVoter',
-            'decryptionShare'
+            'EncryptedShare',
+            'EncryptedVote',
+            'RegistrationToken',
+            'Wallet'
         ];
 
         for (const modelName of models) {

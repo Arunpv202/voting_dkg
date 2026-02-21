@@ -90,6 +90,14 @@ export default function AdminDashboard() {
             color="red"
             onClick={() => navigate("/authority/enter")}
           />
+
+          <DashboardCard
+            title="View Blockchain"
+            desc="Inspect on-chain election data, authority statuses, and encrypted votes as the creator."
+            icon={<Key size={36} />}
+            color="emerald"
+            onClick={() => navigate("/blockexplorer")}
+          />
         </div>
 
         {/* Technical Micro-copy */}

@@ -5,6 +5,7 @@ import Login from "./pages/Auth/Login";
 import Signup from "./pages/Auth/Signup";
 
 import BlockchainExplorer from "./pages/BlockchainExplorer.jsx";
+import BlockExplorerPage from "./pages/blockexplorer/BlockExplorerPage";
 import GenerateKey from "./pages/GenerateKey";
 /* ================= ADMIN ================= */
 import AdminDashboard from "./pages/Admin/AdminDashboard";
@@ -53,6 +54,7 @@ function App() {
           <Route path="/admin/election-setup" element={<ElectionSetup />} />
           <Route path="/admin/view-elections" element={<ViewElections />} />
           <Route path="/admin/blockchain-explorer/:electionId" element={<BlockchainExplorer />} />
+          <Route path="/blockexplorer" element={<BlockExplorerPage />} />
 
           {/* -------- Authority -------- */}
           <Route path="/authority/enter" element={<EnterDKG />} />

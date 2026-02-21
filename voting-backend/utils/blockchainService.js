@@ -1,10 +1,12 @@
 const { ethers } = require('ethers');
+dotenv = require('dotenv');
+dotenv.config();
 const fs = require('fs');
 const path = require('path');
 
 // Configuration
 const RPC_URL = 'http://127.0.0.1:8545';
-const DEPLOYER_PRIVATE_KEY = '0x1576a9d1c3aa8f98b6871f516acc97d8821948244e3f3f7591970e309e4e50b5';
+const DEPLOYER_PRIVATE_KEY = process.env.DEPLOYER_PRIVATE_KEY; // Ensure this is set in .env
 const CONTRACT_ADDRESS = '0x717a3ce015a2933d26090bae53e7dd105058e820'; // UPDATED ADDRESS
 
 // Load ABI
