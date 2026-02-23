@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { ristretto255, ed25519 } from '@noble/curves/ed25519.js';
+import CryptoJS from "crypto-js";
 import useAuthStore from '../../../store/useAuthStore';
 import { initDB } from '../../../utils/zkStorage';
 
@@ -75,8 +76,10 @@ export default function Round1({ electionId, dkgState, refresh }) {
             concatenated.set(pkBytesForHash, offset); offset += pkBytesForHash.length;
             concatenated.set(idBytes, offset);
 
-            const challengeBuffer = await window.crypto.subtle.digest('SHA-256', concatenated);
-            const cScalar = BigInt('0x' + bytesToHex(new Uint8Array(challengeBuffer))) % CURVE_ORDER;
+            // Using CryptoJS instead of window.crypto.subtle to support HTTP environments
+            const concatenatedHex = bytesToHex(concatenated);
+            const challengeHex = CryptoJS.SHA256(CryptoJS.enc.Hex.parse(concatenatedHex)).toString(CryptoJS.enc.Hex);
+            const cScalar = BigInt('0x' + challengeHex) % CURVE_ORDER;
 
             // 3. Compute Response s = r + c * sk
             const sScalar = (rScalar + (cScalar * secretScalar)) % CURVE_ORDER;
@@ -88,7 +91,7 @@ export default function Round1({ electionId, dkgState, refresh }) {
             };
 
             // 3. Submit PK to Backend
-            const res = await fetch('http://localhost:5000/api/dkg/round1/submit', {
+            const res = await fetch('/api/dkg/round1/submit', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

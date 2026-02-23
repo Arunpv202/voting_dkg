@@ -64,7 +64,7 @@ export default function SearchNullifier({ electionId, initialNullifier, disableV
         setLocalRecord(null);
         try {
             const { data } = await axios.post(
-                "http://localhost:5000/api/blockexplorer/search",
+                "/api/blockexplorer/search",
                 { electionId, nullifier: target },
                 { withCredentials: true }
             );

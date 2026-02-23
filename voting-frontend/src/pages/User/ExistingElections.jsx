@@ -31,7 +31,7 @@ export default function ExistingElections() {
     const fetchElections = async () => {
       if (!username) return;
       try {
-        const res = await fetch(`http://localhost:5000/api/elections/participating/${username}`, {
+        const res = await fetch(`/api/elections/participating/${username}`, {
           headers: {
             'Authorization': `Bearer ${useAuthStore.getState().token}`
           }
@@ -72,13 +72,13 @@ export default function ExistingElections() {
             };
 
             if (status === 'completed') {
-              uiElection.info = `Closed on ${end.toLocaleDateString()}`;
+              uiElection.info = e.end_time ? `Closed on ${end.toLocaleDateString()}` : 'Closed';
               completed.push(uiElection);
             } else if (status === 'upcoming') {
-              uiElection.info = `Opens in ${Math.ceil((start - now) / (1000 * 60 * 60 * 24))} days`;
+              uiElection.info = e.start_time ? `Opens in ${Math.ceil((start - now) / (1000 * 60 * 60 * 24))} days` : 'Not yet scheduled';
               upcoming.push(uiElection);
             } else { // ongoing
-              uiElection.info = `Ends in ${Math.ceil((end - now) / (1000 * 60 * 60))} hours`;
+              uiElection.info = e.end_time ? `Ends in ${Math.ceil((end - now) / (1000 * 60 * 60))} hours` : 'Ongoing';
               ongoing.push(uiElection);
             }
           });

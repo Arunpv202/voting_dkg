@@ -76,7 +76,7 @@ function NavItem({ icon: Icon, label, active, onClick, badge }) {
     return (
         <button
             onClick={onClick}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 group relative
+            className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 group relative whitespace-nowrap flex-shrink-0 w-auto md:w-full
                 ${active
                     ? "bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 shadow-lg shadow-indigo-500/10"
                     : "text-slate-400 hover:text-slate-200 hover:bg-white/[0.04] border border-transparent"
@@ -84,7 +84,7 @@ function NavItem({ icon: Icon, label, active, onClick, badge }) {
         >
             {/* Active indicator bar */}
             {active && (
-                <span className="absolute left-0 top-1/2 -translate-y-1/2 h-6 w-0.5 bg-indigo-400 rounded-full" />
+                <span className="absolute left-1/2 bottom-0 -translate-x-1/2 h-0.5 w-6 bg-indigo-400 rounded-full md:left-0 md:top-1/2 md:-translate-y-1/2 md:-translate-x-0 md:h-6 md:w-0.5" />
             )}
             <span className={`flex-shrink-0 p-1.5 rounded-lg transition-colors ${active ? "bg-indigo-500/20 text-indigo-400" : "bg-white/[0.04] text-slate-500 group-hover:text-slate-300"}`}>
                 <Icon size={15} />
@@ -270,7 +270,7 @@ export default function BlockExplorerPage() {
         setActiveSection("overview");
         try {
             const res = await axios.post(
-                "http://localhost:5000/api/blockexplorer/view",
+                "/api/blockexplorer/view",
                 { electionId: id },
                 { withCredentials: true }
             );
@@ -361,17 +361,17 @@ export default function BlockExplorerPage() {
 
                 {/* ── Sidebar + Content layout ── */}
                 {data && !loading && (
-                    <div className="flex gap-6 flex-1 items-start">
+                    <div className="flex flex-col md:flex-row gap-6 flex-1 items-start">
 
                         {/* ══ LEFT SIDEBAR ══ */}
-                        <aside className="w-56 flex-shrink-0 sticky top-8">
+                        <aside className="w-full md:w-56 flex-shrink-0 md:sticky md:top-8 z-20">
                             {/* Sidebar header */}
                             <div className="mb-4 px-1">
                                 <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-600 mb-1">Navigation</p>
                                 <div className="h-px bg-white/[0.05]" />
                             </div>
 
-                            <nav className="flex flex-col gap-1">
+                            <nav className="flex flex-row overflow-x-auto md:flex-col gap-2 md:gap-1 pb-2 md:pb-0 scrollbar-hide">
                                 {NAV_ITEMS.map(item => (
                                     <NavItem
                                         key={item.id}

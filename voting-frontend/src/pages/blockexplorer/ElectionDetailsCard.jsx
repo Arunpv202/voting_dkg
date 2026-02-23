@@ -1,6 +1,6 @@
 // ElectionDetailsCard.jsx – full election info for the creator view
 import React, { useState } from "react";
-import { Copy, Check, ShieldCheck, Calendar, Users, Key, Activity } from "lucide-react";
+import { Copy, Check, ShieldCheck, Calendar, Users, Key, Activity, ChevronDown, ChevronUp } from "lucide-react";
 
 function CopyBtn({ text }) {
     const [copied, setCopied] = useState(false);
@@ -51,13 +51,15 @@ function StatusPill({ active, labelOn, labelOff }) {
 }
 
 export default function ElectionDetailsCard({ election, authorities = [] }) {
+    const [showTally, setShowTally] = useState(false);
+
     if (!election) return null;
 
     const {
         electionId, electionName, creatorName,
         registrationMerkleRoot, round1Active, round2Active, completed,
         startTime, endTime, numAuthorities, threshold,
-        voteCount, encryptedTallyTxHash, candidates = [],
+        voteCount, encryptedTallyTxHash, encryptedTallyData, electionPublicKey, candidates = [],
     } = election;
 
     const fmt = (iso) => iso
@@ -95,10 +97,64 @@ export default function ElectionDetailsCard({ election, authorities = [] }) {
             {/* Hashes */}
             <div className="flex flex-col gap-2 mb-4">
                 <HashRow label="Registration Merkle Root" value={registrationMerkleRoot} color="text-violet-400" />
-                {encryptedTallyTxHash && (
-                    <HashRow label="Encrypted Tally Tx" value={encryptedTallyTxHash} color="text-amber-400" />
+                {electionPublicKey && (
+                    <HashRow label="Election Public Key (Joint Key)" value={electionPublicKey} color="text-sky-400" />
                 )}
             </div>
+
+            {/* Encrypted Tally Button & Expandable Content */}
+            {encryptedTallyTxHash && (
+                <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 mb-4 flex flex-col gap-3">
+                    <div className="flex items-center justify-between flex-wrap gap-3">
+                        <div>
+                            <p className="text-[10px] font-bold uppercase tracking-widest text-amber-500 mb-0.5 flex items-center gap-1.5">
+                                <Activity size={12} className="animate-pulse" /> Tally Published
+                            </p>
+                            <p className="text-xs text-amber-400/80">The encrypted tally sum for all candidates is on-chain.</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={() => setShowTally(!showTally)}
+                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/30 text-amber-300 hover:bg-amber-500/30 text-[11px] font-bold transition-all"
+                            >
+                                {showTally ? "Hide Tally Content" : "View Tally Content"}
+                                {showTally ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                            </button>
+                        </div>
+                    </div>
+
+                    {showTally && encryptedTallyData && encryptedTallyData.c1 && (
+                        <div className="mt-2 flex flex-col gap-2 animate-fadeIn transition-all">
+                            <div className="h-px bg-amber-500/20 mb-1" />
+                            <p className="text-[10px] font-bold uppercase tracking-widest text-amber-500/70 mb-1">
+                                Homomorphic Encryption Sum (C1 / C2)
+                            </p>
+
+                            {candidates.map((c, i) => (
+                                <div key={i} className="mb-2 bg-black/40 border border-amber-500/10 rounded-xl overflow-hidden text-xs">
+                                    <div className="px-3 py-2 bg-amber-500/5 font-bold text-amber-500 border-b border-amber-500/10 flex items-center gap-2">
+                                        Candidate: <span className="text-white">{c.name}</span>
+                                    </div>
+                                    <div className="p-3 flex flex-col gap-2 font-mono break-all text-[10px]">
+                                        <div className="flex flex-col sm:flex-row sm:items-start gap-1">
+                                            <span className="text-amber-500/60 font-bold uppercase sm:w-8 shrink-0">C1:</span>
+                                            <span className="text-slate-300">
+                                                {encryptedTallyData.c1[i] ? (encryptedTallyData.c1[i].startsWith('0x') ? encryptedTallyData.c1[i] : `0x${encryptedTallyData.c1[i]}`) : "—"}
+                                            </span>
+                                        </div>
+                                        <div className="flex flex-col sm:flex-row sm:items-start gap-1">
+                                            <span className="text-amber-500/60 font-bold uppercase sm:w-8 shrink-0">C2:</span>
+                                            <span className="text-slate-300">
+                                                {encryptedTallyData.c2[i] ? (encryptedTallyData.c2[i].startsWith('0x') ? encryptedTallyData.c2[i] : `0x${encryptedTallyData.c2[i]}`) : "—"}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            )}
 
             {/* Divider */}
             <div className="h-px bg-white/[0.05] mb-4" />

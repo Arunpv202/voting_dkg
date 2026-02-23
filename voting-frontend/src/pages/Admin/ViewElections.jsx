@@ -29,7 +29,7 @@ export default function ViewElections() {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`http://localhost:5000/api/elections/my-elections`, {
+        const res = await fetch(`/api/elections/my-elections`, {
           headers: {
             Authorization: `Bearer ${useAuthStore.getState().token}`,
           },

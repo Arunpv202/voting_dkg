@@ -14,11 +14,12 @@ export default function DKGDashboard() {
     const [dkgState, setDkgState] = useState(null);
     const [view, setView] = useState('buttons'); // 'buttons', 'round1', 'round2'
     const [derivedAuthorityId, setDerivedAuthorityId] = useState(null);
+    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
     const fetchStatus = async () => {
         if (!electionId) return;
         try {
-            const res = await fetch(`http://localhost:5000/api/dkg/status/${electionId}`);
+            const res = await fetch(`/api/dkg/status/${electionId}`);
             if (res.ok) {
                 const data = await res.json();
                 setStatus(data.status);
@@ -36,7 +37,7 @@ export default function DKGDashboard() {
     const fetchMyAuthorityId = async () => {
         if (!username || !electionId || !token) return;
         try {
-            const res = await fetch(`http://localhost:5000/api/dkg/authorities/${electionId}`, {
+            const res = await fetch(`/api/dkg/authorities/${electionId}`, {
                 method: 'GET',
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -80,6 +81,7 @@ export default function DKGDashboard() {
     const handleRound1Click = () => {
         if (status === 'setup' || status === 'setup_completed' || status === 'round1' || status === 'round2' || status === 'completed') {
             setView('round1');
+            setIsMobileMenuOpen(false);
         } else {
             alert('Round 1 is not active yet.');
         }
@@ -95,9 +97,11 @@ export default function DKGDashboard() {
                 // Try one more fetch immediately
                 fetchMyAuthorityId().then(() => {
                     setView('round2');
+                    setIsMobileMenuOpen(false);
                 });
             } else {
                 setView('round2');
+                setIsMobileMenuOpen(false);
             }
         } else {
             alert('Round 2 is not active.');
@@ -120,17 +124,35 @@ export default function DKGDashboard() {
     );
 
     return (
-        <div className="min-h-screen bg-[#020617] text-white overflow-hidden">
+        <div className="min-h-screen bg-[#020617] text-white overflow-hidden flex flex-col">
             {/* Top Bar for Mobile or Branding */}
-            <div className="border-b border-white/10 bg-slate-900/50 backdrop-blur-md p-4 flex justify-between items-center lg:hidden">
+            <div className="border-b border-white/10 bg-slate-900/50 backdrop-blur-md p-4 flex justify-between items-center lg:hidden z-50">
                 <h1 className="text-xl font-bold">DKG Dashboard</h1>
-                <span className="text-xs px-2 py-1 bg-white/10 rounded">{status}</span>
+                <div className="flex items-center gap-3">
+                    <span className="text-xs px-2 py-1 bg-white/10 rounded">{status}</span>
+                    <button onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} className="p-2 border border-white/10 rounded hover:bg-white/10">
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={isMobileMenuOpen ? "M6 18L18 6M6 6l12 12" : "M4 6h16M4 12h16M4 18h16"} /></svg>
+                    </button>
+                </div>
             </div>
 
-            <div className="flex h-screen overflow-hidden">
+            <div className="flex flex-1 overflow-hidden relative">
+
+                {/* Mobile Overlay */}
+                {isMobileMenuOpen && (
+                    <div
+                        className="absolute inset-0 bg-black/50 z-30 lg:hidden backdrop-blur-sm"
+                        onClick={() => setIsMobileMenuOpen(false)}
+                    />
+                )}
 
                 {/* SIDEBAR NAVIGATION */}
-                <div className="hidden lg:flex flex-col w-80 bg-slate-900/80 border-r border-white/5 backdrop-blur-xl p-6 relative">
+                <div className={`
+                    absolute lg:static inset-y-0 left-0 z-40
+                    transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0
+                    transition-transform duration-300 ease-in-out
+                    flex flex-col w-80 bg-slate-900 lg:bg-slate-900/80 border-r border-white/5 backdrop-blur-xl p-6 h-full
+                `}>
                     <div className="mb-10">
                         <h1 className="text-2xl font-black bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-400">
                             DKG Protocol
@@ -142,7 +164,7 @@ export default function DKGDashboard() {
                         {role === 'admin' && (
                             <NavButton
                                 active={view === 'admin'}
-                                onClick={() => setView('admin')}
+                                onClick={() => { setView('admin'); setIsMobileMenuOpen(false); }}
                                 title="Control Panel"
                                 subtitle="Admin Controls"
                                 status="active"

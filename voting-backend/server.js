@@ -16,7 +16,7 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors({
-    origin: 'http://localhost:5173', // Frontend URL must be explicit
+    origin: true, // Allow any origin, reflecting the request origin
     credentials: true // Allow cookies
 }));
 app.use(cookieParser()); // Use cookie-parser

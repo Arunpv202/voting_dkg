@@ -34,7 +34,7 @@ export default function AuthorityDecryption() {
                 // Check if already submitted first
                 if (authorityId) {
                     try {
-                        const statusRes = await axios.get(`http://localhost:5000/api/elections/${id}/decrypt/${authorityId}/status`);
+                        const statusRes = await axios.get(`/api/elections/${id}/decrypt/${authorityId}/status`);
                         if (statusRes.data.hasSubmitted) {
                             setStatus('submitted');
                             addLog("Info: You have already submitted your share properly.");
@@ -42,7 +42,7 @@ export default function AuthorityDecryption() {
                     } catch (ignore) { /* Status check failure shouldn't block */ }
                 }
 
-                const res = await axios.get(`http://localhost:5000/api/elections/${id}`);
+                const res = await axios.get(`/api/elections/${id}`);
                 setElection(res.data);
 
                 // If authorityId missing from state (direct link), try to fetch from backend 
@@ -167,7 +167,7 @@ export default function AuthorityDecryption() {
             // 4. Submit to Backend
             addLog("Submitting shares to backend...");
 
-            await axios.post(`http://localhost:5000/api/elections/${id}/decrypt`, {
+            await axios.post(`/api/elections/${id}/decrypt`, {
                 election_id: id,
                 authority_id: authorityId,
                 share_data: { c1_components: decryptedShares },

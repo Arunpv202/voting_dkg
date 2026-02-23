@@ -108,6 +108,25 @@ exports.viewElection = async (req, res) => {
         const startUnix = Number(details.startTime);
         const endUnix = Number(details.endTime);
 
+        // Fetch election public key (fallback to DB if not on chain or '0x')
+        const electionRow = await Election.findByPk(electionId, { include: [{ model: db.ElectionCrypto }] });
+        const electionPublicKey = details.electionPublicKey && details.electionPublicKey !== '0x'
+            ? details.electionPublicKey
+            : (electionRow && electionRow.ElectionCrypto ? electionRow.ElectionCrypto.election_pk : null);
+
+        // Tally hash (if tally was published) -- available to everyone 
+        let encryptedTallyTxHash = null;
+        let encryptedTallyData = null;
+        try {
+            const tallyFilter = blockchainService.contract.filters.EncryptedTallyPublished();
+            const tallyEvents = await blockchainService.contract.queryFilter(tallyFilter);
+            const myTally = tallyEvents.find(e => e.args && e.args.electionId === electionId);
+            if (myTally) {
+                encryptedTallyTxHash = myTally.transactionHash;
+                encryptedTallyData = await blockchainService.getEncryptedTally(electionId);
+            }
+        } catch { }
+
         const baseElection = {
             electionId,
             electionName: details.electionName,
@@ -119,6 +138,9 @@ exports.viewElection = async (req, res) => {
             startTime: startUnix > 0 ? new Date(startUnix * 1000).toISOString() : null,
             endTime: endUnix > 0 ? new Date(endUnix * 1000).toISOString() : null,
             candidates,
+            electionPublicKey,
+            encryptedTallyTxHash,
+            encryptedTallyData,
         };
 
         // ── Authority names list ─────────────────────────────────────────────
@@ -168,14 +190,7 @@ exports.viewElection = async (req, res) => {
                 await Promise.all(latest3.map(ev => enrichVoteEvent(ev, electionId)))
             ).filter(Boolean);
 
-            // Tally hash (if tally was published)
-            let encryptedTallyTxHash = null;
-            try {
-                const tallyFilter = blockchainService.contract.filters.EncryptedTallyPublished();
-                const tallyEvents = await blockchainService.contract.queryFilter(tallyFilter);
-                const myTally = tallyEvents.find(e => e.args && e.args.electionId === electionId);
-                if (myTally) encryptedTallyTxHash = myTally.transactionHash;
-            } catch { }
+
 
             return res.json({
                 role: 'creator',
@@ -184,7 +199,6 @@ exports.viewElection = async (req, res) => {
                     numAuthorities: authorityDetails.length,
                     threshold: Number(details.threshold),
                     voteCount: voteEvents.length,
-                    encryptedTallyTxHash,
                 },
                 authorities: authorityDetails,
                 latestVotes,

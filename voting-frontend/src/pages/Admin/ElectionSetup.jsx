@@ -70,7 +70,7 @@ export default function ElectionSetup() {
     setLoading(true);
     try {
       // 1. Setup election details (candidates, times)
-      const setupRes = await fetch("http://localhost:5000/api/elections/setup", {
+      const setupRes = await fetch("/api/elections/setup", {
 
         method: "POST",
         headers: {
@@ -91,7 +91,7 @@ export default function ElectionSetup() {
       if (!setupRes.ok) throw new Error("Failed to setup details");
 
       // 2. Complete setup and start registration
-      const completeRes = await fetch("http://localhost:5000/api/elections/complete-setup", {
+      const completeRes = await fetch("/api/elections/complete-setup", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

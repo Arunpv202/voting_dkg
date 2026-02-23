@@ -10,7 +10,7 @@ export default function AdminDKGPanel({ electionId, onRefresh }) {
 
     const fetchAdminStatus = async () => {
         try {
-            const res = await fetch(`http://localhost:5000/api/dkg/admin-status/${electionId}`);
+            const res = await fetch(`/api/dkg/admin-status/${electionId}`);
             if (res.ok) {
                 const data = await res.json();
                 setAuths(data.authorities);
@@ -32,7 +32,7 @@ export default function AdminDKGPanel({ electionId, onRefresh }) {
         setLoading(true);
         try {
             const endpoint = round === 'round1' ? 'start-round1' : 'start-round2';
-            await fetch(`http://localhost:5000/api/dkg/${endpoint}`, {
+            await fetch(`/api/dkg/${endpoint}`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -54,7 +54,7 @@ export default function AdminDKGPanel({ electionId, onRefresh }) {
         if (!window.confirm("Are you sure you want to FINALIZE the DKG? This will compute the Election Public Key.")) return;
         setLoading(true);
         try {
-            const res = await fetch(`http://localhost:5000/api/dkg/finalize`, {
+            const res = await fetch(`/api/dkg/finalize`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -94,7 +94,7 @@ export default function AdminDKGPanel({ electionId, onRefresh }) {
                     <p className="text-sm text-indigo-200/60 ml-12 mt-1">Master Control Panel for DKG Protocol</p>
                 </div>
 
-                <div className="flex gap-3">
+                <div className="flex flex-wrap justify-center md:justify-end gap-3 w-full md:w-auto mt-4 md:mt-0">
                     <ActionButton
                         color="blue"
                         icon={<Play size={14} fill="currentColor" />}
@@ -146,8 +146,8 @@ export default function AdminDKGPanel({ electionId, onRefresh }) {
                 </div>
 
                 {/* TABLE */}
-                <div className="overflow-hidden rounded-xl border border-white/5 bg-black/20 shadow-inner">
-                    <table className="w-full text-sm text-left">
+                <div className="overflow-x-auto rounded-xl border border-white/5 bg-black/20 shadow-inner w-full">
+                    <table className="w-full text-sm text-left whitespace-nowrap min-w-max">
                         <thead className="bg-white/5 text-gray-400 uppercase text-[11px] font-bold tracking-wider">
                             <tr>
                                 <th className="p-4 pl-6">Authority ID</th>

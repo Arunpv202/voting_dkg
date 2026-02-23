@@ -16,9 +16,9 @@ export default function ResultPage() {
         const fetchData = async () => {
             try {
                 const [elecRes, resultRes, candRes] = await Promise.all([
-                    axios.get(`http://localhost:5000/api/elections/${id}`),
-                    axios.get(`http://localhost:5000/api/elections/${id}/final-result`),
-                    axios.get(`http://localhost:5000/api/elections/${id}/candidates`)
+                    axios.get(`/api/elections/${id}`),
+                    axios.get(`/api/elections/${id}/final-result`),
+                    axios.get(`/api/elections/${id}/candidates`)
                 ]);
 
                 setElection(elecRes.data);

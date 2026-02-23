@@ -84,10 +84,7 @@ const processElectionTally = async (electionId) => {
         console.log(`[TallyWorker]    Fetched ${votes.length} encrypted votes from DB.`);
 
         if (votes.length === 0) {
-            // Do NOT publish an empty tally — it permanently blocks any future real tally.
-            // Wait for votes to arrive (they may still be in flight).
-            console.log(`[TallyWorker]    No votes found yet. Skipping publish to avoid locking out real tally.`);
-            return;
+            console.log(`[TallyWorker]    No votes found. Generating and publishing an empty tally (all 0s) to allow election closure.`);
         }
 
         // 2. Initialize Accumulators

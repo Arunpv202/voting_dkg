@@ -79,7 +79,7 @@ export default function EnterElection() {
   const fetchElectionData = async (electionId) => {
     console.log("[Client] Fetching election data:", electionId);
 
-    const res = await fetch(`http://localhost:5000/api/elections/${electionId}/commitments`);
+    const res = await fetch(`/api/elections/${electionId}/commitments`);
     const data = await res.json();
 
     if (!data.success) {

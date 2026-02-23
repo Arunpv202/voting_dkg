@@ -50,11 +50,11 @@ export default function VotePage() {
       try {
         setLoading(true);
         // 1. Fetch Candidates
-        const candRes = await axios.get(`http://localhost:5000/api/elections/${election_id}/candidates`);
+        const candRes = await axios.get(`/api/elections/${election_id}/candidates`);
         setCandidates(candRes.data);
 
         // 2. Fetch Election Details (PK)
-        const electionRes = await axios.get(`http://localhost:5000/api/elections/${election_id}`);
+        const electionRes = await axios.get(`/api/elections/${election_id}`);
         // Response should now include ElectionCrypto
         if (electionRes.data.ElectionCrypto && electionRes.data.ElectionCrypto.election_pk) {
           setElectionPK(electionRes.data.ElectionCrypto.election_pk);
@@ -64,7 +64,7 @@ export default function VotePage() {
         }
 
         // 3. Fetch Commitments & Root
-        const commRes = await axios.get(`http://localhost:5000/api/elections/${election_id}/commitments`);
+        const commRes = await axios.get(`/api/elections/${election_id}/commitments`);
         setMerkleData(commRes.data); // { commitments: [], merkle_root: ... }
 
       } catch (err) {
@@ -211,7 +211,7 @@ export default function VotePage() {
       // 6. Submit Vote
       setStatusMessage("Broadcasting Vote to Blockchain...");
 
-      await axios.post(`http://localhost:5000/api/elections/${election_id}/vote`, {
+      await axios.post(`/api/elections/${election_id}/vote`, {
         proof,
         publicSignals,
         encryptedVote: {

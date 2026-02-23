@@ -19,7 +19,7 @@ export default function EnterDKG() {
         try {
             // Validate Authority via Backend
             // This checks both: 1) Election exists 2) User is authorized
-            const res = await axios.post("http://localhost:5000/api/dkg/verify-authority", {
+            const res = await axios.post("/api/dkg/verify-authority", {
                 election_id: inputElectionId
             });
 

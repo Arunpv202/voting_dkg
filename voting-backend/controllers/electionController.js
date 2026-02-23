@@ -432,7 +432,7 @@ exports.getParticipatingElections = async (req, res) => {
             where: { username },
             attributes: ['election_id']
         });
-        const voterElectionIds = new Set(voterRows.map(r => r.election_id));
+        const voterElectionIds = new Set(voterRows.map(r => String(r.election_id)));
 
         // ── 2. Authority elections: query blockchain ElectionCreated events ──
         // Then verify username is actually listed in getAuthorities per election.
@@ -443,7 +443,7 @@ exports.getParticipatingElections = async (req, res) => {
             const events = await blockchainService.contract.queryFilter(filter);
 
             for (const event of events) {
-                const electionId = event.args[0];
+                const electionId = String(event.args[0]);
                 try {
                     const authorities = await blockchainService.getAuthorities(electionId);
                     const match = authorities.find(a => a.authorityName === username);
@@ -458,7 +458,7 @@ exports.getParticipatingElections = async (req, res) => {
             console.warn('[Participating] Could not query blockchain events:', err.message);
         }
 
-        const authorityElectionIds = new Set(Object.keys(authorityMap));
+        const authorityElectionIds = new Set(Object.keys(authorityMap).map(String));
 
         // ── 3. Merge all unique election IDs ────────────────────────────────
         const allIds = [...new Set([...voterElectionIds, ...authorityElectionIds])];
@@ -477,8 +477,8 @@ exports.getParticipatingElections = async (req, res) => {
                 const endUnix = details ? Number(details.endTime) : 0;
 
                 // Determine role
-                const isVoter = voterElectionIds.has(electionId);
-                const isAuthority = authorityElectionIds.has(electionId);
+                const isVoter = voterElectionIds.has(String(electionId));
+                const isAuthority = authorityElectionIds.has(String(electionId));
                 const user_role = (isVoter && isAuthority) ? 'both'
                     : isAuthority ? 'authority'
                         : 'voter';

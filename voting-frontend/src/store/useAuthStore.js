@@ -5,7 +5,7 @@ import CryptoJS from 'crypto-js'; // Import CryptoJS
 import { createJSONStorage } from 'zustand/middleware';
 
 import axios from 'axios';
-const API_URL = 'http://localhost:5000/api/auth';
+const API_URL = '/api/auth';
 
 // Enable cookies for all requests
 axios.defaults.withCredentials = true;

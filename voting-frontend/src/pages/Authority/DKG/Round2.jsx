@@ -33,7 +33,7 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
 
             // 1. Fetch Round 2 Data (My ID + Peers)
             try {
-                const res = await fetch('http://localhost:5000/api/dkg/round2/init', {
+                const res = await fetch('/api/dkg/round2/init', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -170,11 +170,9 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
                 // Derive Mask: Hash(SharedPoint) -> scalar
                 // Use .toHex() as .toRawBytes() is undefined in this version
                 const sharedHex = sharedPoint.toHex();
-                // Convert Hex to Uint8Array for Hashing
-                const sharedBytes = new Uint8Array(sharedHex.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
 
-                const hashBuffer = await window.crypto.subtle.digest('SHA-256', sharedBytes);
-                const maskHex = bytesToHex(new Uint8Array(hashBuffer));
+                // Using CryptoJS instead of window.crypto.subtle
+                const maskHex = CryptoJS.SHA256(CryptoJS.enc.Hex.parse(sharedHex)).toString(CryptoJS.enc.Hex);
                 const mask = BigInt('0x' + maskHex) % L;
 
                 // Encrypt: (Share + Mask) % L
@@ -196,7 +194,7 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
                 shares: encryptedShares
             };
 
-            const res = await fetch('http://localhost:5000/api/dkg/round2/submit', {
+            const res = await fetch('/api/dkg/round2/submit', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -238,7 +236,7 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
                 return;
             }
 
-            const res = await fetch(`http://localhost:5000/api/dkg/shares/${electionId}/${authorityId}`, {
+            const res = await fetch(`/api/dkg/shares/${electionId}/${authorityId}`, {
                 headers: { 'Authorization': `Bearer ${token}` },
                 credentials: 'include'
             });
@@ -279,10 +277,9 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
 
                 // Regenerate Mask
                 const sharedHex = sharedPoint.toHex();
-                const sharedBytes = new Uint8Array(sharedHex.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
 
-                const hashBuffer = await window.crypto.subtle.digest('SHA-256', sharedBytes);
-                const maskHex = bytesToHex(new Uint8Array(hashBuffer));
+                // Using CryptoJS instead of window.crypto.subtle
+                const maskHex = CryptoJS.SHA256(CryptoJS.enc.Hex.parse(sharedHex)).toString(CryptoJS.enc.Hex);
                 const mask = BigInt('0x' + maskHex) % L;
 
                 // Decrypt: (Encrypted - Mask) % L
@@ -470,7 +467,7 @@ export default function Round2({ electionId, authorityId, dkgState, refresh }) {
                             initial={{ scale: 0.9, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
                             exit={{ scale: 0.9, opacity: 0 }}
-                            className="bg-slate-900 border border-white/10 p-10 rounded-[2.5rem] max-w-md w-full relative shadow-2xl"
+                            className="bg-slate-900 border border-white/10 p-6 md:p-10 rounded-[2.5rem] max-w-md w-full relative shadow-2xl"
                         >
                             <button
                                 onClick={() => setShowPasswordModal(false)}

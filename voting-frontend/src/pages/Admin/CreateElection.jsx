@@ -33,7 +33,7 @@ export default function CreateElection() {
     try {
       const payload = { ...formData }; // creator_name is extracted from token on backend
 
-      const response = await fetch("http://localhost:5000/api/elections", {
+      const response = await fetch("/api/elections", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
